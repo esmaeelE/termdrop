@@ -1,0 +1,139 @@
+.TH TERM-GUAKE 1 "2026" "term-guake v2.2" "User Commands"
+.SH NAME
+term-guake \- Guake-style drop-down terminal control for XFCE
+.SH SYNOPSIS
+.B term-guake
+.I command
+.RI [ arguments ]
+.SH DESCRIPTION
+.B term-guake
+wraps
+.BR xfce4-terminal (1)
+\fB\-\-drop-down\fR with a helper script that adds global keyboard
+shortcuts for toggle, full screen, opacity, height, width, screen edge
+and alignment, plus an optional tmux config for tabs and split panes.
+.PP
+Requires an X11 session (not Wayland). Opacity additionally needs the
+xfwm4 compositor (Settings > Window Manager Tweaks > Compositor).
+.SH COMMANDS
+.TP
+.B toggle
+Show/hide the drop-down (starts it on first use). Bound to F12 by default.
+.TP
+.B show
+Show the drop-down (start if not running, re-apply opacity).
+.TP
+.B hide
+Hide the drop-down if visible.
+.TP
+.B init
+Start hidden (used by the login autostart entry).
+.TP
+.B fullscreen
+Toggle full-screen size (no animation, covers panel).
+.TP
+.B opacity up|down|set N
+Adjust opacity (N = 20..100 percent).
+.TP
+.B height up|down|set N
+Adjust height (N = 10..100 percent of screen height).
+.TP
+.B width up|down|set N
+Adjust width (N = 20..100 percent of screen width).
+.TP
+.B edge top|bottom|toggle
+Set the screen edge the drop-down appears from.
+.TP
+.B align left|center|right
+Set horizontal position when width < 100%.
+.TP
+.B ontop
+Toggle always-on-top (needs wmctrl, while visible).
+.TP
+.B reset
+Restore default size, opacity, and alignment.
+.TP
+.B status
+Print settings and live window info.
+.TP
+.B version
+Print version string.
+.TP
+.B reload
+Reload config from ~/.config/term-guake/config.
+.TP
+.B doctor
+Run built-in diagnostics (checks compositor, dependencies, session type).
+.TP
+.B screenshot [file]
+Capture drop-down window to file (default: ~/term-guake-screenshot.png).
+Uses import, scrot, or xwd.
+.TP
+.B install-keys
+Add keyboard shortcuts in KEYS to XFCE.
+.TP
+.B remove-keys
+Remove keyboard shortcuts from XFCE.
+.SH FILES
+.TP
+.I ~/.local/bin/term-guake
+The main script.
+.TP
+.I ~/.config/term-guake/state
+Persisted state (opacity, fullscreen restore values).
+.TP
+.I ~/.config/term-guake/config
+Optional user config overrides (STEP, DEF_HEIGHT, DEF_WIDTH, DEF_OPACITY,
+WAIT_TIMEOUT, KEYS).
+.TP
+.I ~/.config/term-guake/log
+Error log (keyboard shortcuts fail silently, so check this first).
+.TP
+.I ~/.config/term-guake/lock
+Lock file (prevents concurrent instances).
+.TP
+.I ~/.config/autostart/term-guake.desktop
+Autostart entry (created by install.sh).
+.SH ENVIRONMENT
+.TP
+.B XDG_CONFIG_HOME
+Base directory for config files (default: ~/.config).
+.TP
+.B WAIT_TIMEOUT
+Iterations for wait_visible (0.1s each, default: 50 = 5s).
+.SH EXAMPLES
+.TP
+Show/hide the drop-down:
+.B term-guake toggle
+.TP
+Set opacity to 80%:
+.B term-guake opacity set 80
+.TP
+Increase height by 5%:
+.B term-guake height up
+.TP
+Switch to bottom edge:
+.B term-guake edge bottom
+.TP
+Run diagnostics:
+.B term-guake doctor
+.TP
+Reload config:
+.B term-guake reload
+.SH SECURITY
+State and config files are parsed with
+.BR safe_source ()
+which only allows KEY=VALUE lines, preventing code execution from
+tampered files.
+.SH SEE ALSO
+.BR xfce4-terminal (1),
+.BR xfconf-query (1),
+.BR xdotool (1),
+.BR tmux (1)
+.SH AUTHOR
+Written for a Persian-speaking Ubuntu/XFCE user in Frankfurt.
+.SH LICENSE
+GPL-3.0-or-later
+.SH BUGS
+Report issues at the project repository or check
+.IR ~/.config/term-guake/log .

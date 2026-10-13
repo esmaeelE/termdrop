@@ -1,0 +1,197 @@
+# term-guake: Guake-style drop-down terminal for XFCE
+
+Wraps `xfce4-terminal --drop-down` with a helper script that adds global
+shortcuts for toggle, full screen, opacity, height, width, screen edge and
+alignment, plus an optional tmux config for tabs and split panes.
+
+Requires an X11 session (not Wayland). Opacity additionally needs the xfwm4
+compositor (Settings > Window Manager Tweaks > Compositor).
+
+## Install
+
+    tar xzf term-guake-pkg.tar.gz && cd term-guake-pkg
+    ./install.sh --tmux
+
+Options: `--tmux` (add tmux config), `--no-keys` (skip shortcuts),
+`--no-autostart` (skip login autostart), `--systemd` (use systemd user service).
+Uninstall with `./uninstall.sh`.
+
+## One-time terminal settings
+
+Terminal > Preferences > Drop-down:
+- untick "Keep window open when it loses focus" to hide on click-away
+- set the drop-down size/position you like (term-guake changes the same
+  settings, so its shortcuts will override them)
+
+Optional, for tmux inside the drop-down: Preferences > General >
+"Run a custom command instead of my shell": `tmux new-session -A -s guake`
+(this applies to every xfce4-terminal window, not just the drop-down).
+
+## Global shortcuts (edit KEYS at top of term-guake, then remove-keys + install-keys)
+
+| Key | Action |
+|---|---|
+| F12 | Show / hide |
+| Super+Alt+Enter | Toggle full screen |
+| Super+Alt+Up / Down | Height +/- 5% |
+| Super+Alt+Right / Left | Width +/- 5% |
+| Ctrl+Shift+Up / Down | Opacity +/- 5% |
+| Super+Alt+Home | Reset size and opacity |
+| Super+Alt+End | Top / bottom edge |
+
+`align left|center|right` and `width set 60` have no default key; add your
+own entry to `KEYS` if you want one.
+
+## Commands
+
+    term-guake toggle       show/hide (F12)
+    term-guake show         show (start if needed, re-apply opacity)
+    term-guake hide         hide if visible
+    term-guake init         start hidden (used by autostart)
+    term-guake fullscreen   toggle full-screen (no animation, covers panel)
+    term-guake opacity up|down|set N
+    term-guake height up|down|set N
+    term-guake width  up|down|set N
+    term-guake edge top|bottom|toggle
+    term-guake align left|center|right
+    term-guake ontop        toggle always-on-top (needs wmctrl)
+    term-guake reset        restore defaults
+    term-guake status       show settings + live window info
+    term-guake version      print version
+    term-guake doctor       check compositor, dependencies, shortcuts
+    term-guake reload       reload config from ~/.config/term-guake/config
+    term-guake screenshot   capture drop-down window (needs import/scrot/xwd)
+    term-guake install-keys / remove-keys
+
+## Configuration
+
+Edit the variables at the top of `term-guake` (STEP, DEF_HEIGHT, DEF_WIDTH,
+DEF_OPACITY, WAIT_TIMEOUT, KEYS). You can also create `~/.config/term-guake/config`
+to override them without modifying the script:
+
+    STEP=10
+    DEF_HEIGHT=60
+    WAIT_TIMEOUT=100
+
+## Bash completion
+
+Copy `term-guake-completion.bash` to `~/.local/share/bash-completion/completions/term-guake`
+(or source it from `~/.bashrc`) to enable tab-completion for all commands
+and subcommands:
+
+    $ term-guake <Tab>
+    toggle  show  hide  init  fullscreen  opacity  height  width  edge  align  ontop  reset  status  version  reload  doctor  screenshot  install-keys  remove-keys
+
+    $ term-guake edge <Tab>
+    top  bottom  toggle
+
+    $ term-guake align <Tab>
+    left  center  right
+
+    $ term-guake opacity <Tab>
+    up  down  set
+
+## How it works (and why it is reliable)
+
+- The drop-down window is found by its X window role
+  `xfce4-terminal-dropdown`, which xfce4-terminal sets only on that window.
+  The tray status-icon window and the hidden helper window have the same
+  WM_CLASS, so any script that searches by class alone grabs the wrong
+  window (that is what made v1's opacity shortcut do nothing).
+- Size and position are written to xfce4-terminal's own settings
+  (`/dropdown-height`, `/dropdown-width`, `/dropdown-position`,
+  `/dropdown-position-vertical`). The terminal applies them live, on the
+  monitor under the mouse, inside the work area (a docked panel is never
+  covered), with its own animation, on every show. No xdotool
+  resize/move, so nothing jumps and there is no window id to go stale.
+- Only opacity needs an X property: `_NET_WM_WINDOW_OPACITY`, re-applied
+  every time the drop-down appears. It needs the compositor.
+- Fullscreen mode uses xdotool to resize/move the window to cover the
+  entire screen (including under the panel), because xfce4-terminal's
+  drop-down inherently respects the work area.
+- A lock file (`flock`) prevents concurrent instances (e.g. double-press F12).
+- `set -euo pipefail` catches undefined variables and silent pipeline failures.
+- State and config files are parsed with `safe_source()` which only allows
+  `KEY=VALUE` lines, preventing code execution from tampered files.
+
+## New in v2.2
+
+- **Bug fixes** — removed duplicate `fullscreen)` case, removed unused `fullscreen_height()` and `XFCE_TERM_PROPS`
+- **Security** — `safe_source()` prevents code execution from state/config files
+- **Signal handling** — `trap` cleans up lock file on exit
+- **Key validation** — `install_keys` validates key format before binding
+- **`remove_keys` verification** — reports success/failure per key
+- **`cmd_doctor` without `eval`** — uses direct `if` statements instead of `eval`
+- **README fixes** — updated bash completion path, added `reload`/`doctor` to examples
+- **Makefile** — `make install`/`make uninstall` now call the scripts
+- **`.gitignore`** — ignores `*.tar.gz`, `report.txt`, etc.
+- **`CONTRIBUTING.md`** — guidelines for contributors
+
+## New in v2.1
+
+- **`show` / `hide` commands** — show without toggling, hide without toggling
+- **`version` command** — print installed version
+- **`doctor` command** — built-in diagnostics (compositor, dependencies, shortcuts)
+- **Config file** — `~/.config/term-guake/config` for overrides without editing the script
+- **`WAIT_TIMEOUT`** — configurable timeout for window appearance (default 5s)
+- **Compositor check** — `apply_opacity` detects if compositor is off and logs a helpful message
+- **Bash completion** — tab-completion for all commands and subcommands
+- **Man page** — `man term-guake` for full documentation
+- **systemd user service** — alternative to XFCE autostart (`./install.sh --systemd`)
+- **Makefile** — `make test` for syntax checking, `make clean` for cleanup
+- **Improved error handling** — `set -euo pipefail` in all scripts, `clamp` guards against invalid input
+- **Fixed bugs** — `cmd_edge`/`cmd_align` now save state, `install_keys` refreshes stale bindings, `cmd_toggle` caches window lookup
+
+## Inside xfce4-terminal (native, no tmux)
+
+Ctrl+Shift+T new tab, Ctrl+Shift+W close, Ctrl+PgUp/PgDn switch,
+Ctrl+Shift+PgUp/PgDn move tab, Alt+1..9 jump, Ctrl+Shift+C/V copy/paste,
+Ctrl+Shift+F find, Ctrl +/-/0 zoom. Verify in Preferences > Shortcuts.
+
+## tmux keys (if installed with --tmux)
+
+| Key | Action |
+|---|---|
+| Alt+T | New tab |
+| Alt+W | Close pane |
+| Alt+Q | Close window |
+| Alt+Left / Right | Previous / next tab |
+| Alt+Shift+Left / Right | Move tab |
+| Alt+V / Alt+S | Split side-by-side / stacked |
+| Alt+H/J/K/L | Move between panes |
+| Alt+Shift+Arrow | Resize pane |
+| Alt+Z | Zoom pane |
+| Ctrl+B then R | Reload tmux.conf |
+
+The drop-down runs tmux through xfce4-terminal's "Run a custom command
+instead of my shell" (`tmux new-session -A -s guake`), so every drop-down
+you open attaches to the same session. Note that this setting applies to
+newly opened xfce4-terminal windows, not only the drop-down - and that
+opening Terminal > Preferences and saving will reset it to whatever the
+dialog last showed, so if tmux suddenly stops starting, re-enable it with:
+
+    xfconf-query -c xfce4-terminal -p /run-custom-command -s true
+
+Alt+1..9 are taken by xfce4-terminal's own tab switching. Use tmux's
+Ctrl+B then 1..9 instead, or disable that shortcut in terminal preferences.
+Pick either native tabs or tmux tabs to avoid confusion; tmux is better if
+you want splits.
+
+## Troubleshooting
+
+- Nothing happens when a key is pressed: check
+  `~/.config/term-guake/log` - the script logs failures there, because a
+  keyboard shortcut has nowhere to print an error.
+- "Drop-down window did not appear": check `echo $XDG_SESSION_TYPE` is
+  `x11`, and that `xfce4-terminal --drop-down` works when run by hand.
+- Opacity does not change: the compositor is off
+  (`xfconf-query -c xfwm4 -p /general/use_compositing` should print `true`).
+- Fullscreen doesn't cover the panel: this is expected with xfce4-terminal's
+  drop-down (it respects the work area). Use `term-guake fullscreen` which
+  uses xdotool to force true fullscreen.
+- A key does nothing: another shortcut owns it; check xfce4-keyboard-settings
+  or `xfconf-query -c xfce4-keyboard-shortcuts -lv | grep term-guake`.
+- Run `./diagnose.sh > report.txt 2>&1` and look at the window labelled
+  DROP-DOWN to see the live values.
+- Run `term-guake doctor` for built-in diagnostics.
+- F12 is global and no longer reaches other apps; change it in `KEYS`.

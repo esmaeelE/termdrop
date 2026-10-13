@@ -1,0 +1,6 @@
+*.tar.gz
+*.zip
+report.txt
+__pycache__/
+*.pyc
+.DS_Store

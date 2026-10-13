@@ -1,0 +1,562 @@
+#!/bin/bash
+# term-guake: Guake-style drop-down control for xfce4-terminal   (v2.2)
+# Copyright (C) 2026 term-guake contributors
+# SPDX-License-Identifier: GPL-3.0-or-later
+#
+# X11 only (not Wayland). Needs:  sudo apt install xdotool x11-utils
+# Opacity needs the xfwm4 compositor:
+#   Settings -> Window Manager Tweaks -> Compositor  ("Display window
+#   transparency and shadows" must be on).
+#
+# How v2 works (and why it differs from v1):
+#   * The drop-down window is found by its X window role
+#     "xfce4-terminal-dropdown", which xfce4-terminal sets on that window.
+#     This ignores the hidden 10x10 helper window and the ~22x22 tray
+#     status-icon window, which have the same WM_CLASS and used to be
+#     targeted by mistake (that was the "opacity does nothing" bug).
+#   * Size and position are written to xfce4-terminal's own settings
+#     (/dropdown-height, /dropdown-width, /dropdown-position,
+#     /dropdown-position-vertical). The terminal applies them live, on the
+#     monitor under the mouse, inside the work area (so the panel is never
+#     covered), with its own animation, on every show. No xdotool
+#     resize/move, so nothing jumps and there is no window id to go stale.
+#   * Only opacity needs an X property: _NET_WM_WINDOW_OPACITY. It is
+#     re-applied every time the drop-down appears.
+#   * Fullscreen mode uses xdotool to resize/move the window to cover the
+#     entire screen (including under the panel), because xfce4-terminal's
+#     drop-down inherently respects the work area.
+#
+# Usage: term-guake <command> [args]
+#   toggle            show/hide the drop-down (starts it on first use)
+#   show              show the drop-down (start if not running, re-apply opacity)
+#   hide              hide the drop-down if visible
+#   init              start it hidden (used by the login autostart entry)
+#   fullscreen        toggle full-screen size (no animation, covers panel)
+#   opacity up|down|set N     N = 20..100 (percent)
+#   height  up|down|set N     N = 10..100 (percent of screen height)
+#   width   up|down|set N     N = 20..100 (percent of screen width)
+#   edge    top|bottom|toggle screen edge it drops from
+#   align   left|center|right horizontal position when width < 100
+#   ontop                 toggle always-on-top (needs wmctrl, while visible)
+#   reset                 default size/opacity/alignment
+#   status                print settings and live window info
+#   version               print version
+#   reload                reload config from ~/.config/term-guake/config
+#   doctor                check compositor, dependencies, shortcuts
+#   install-keys | remove-keys   add/remove the keyboard shortcuts in KEYS
+#
+# Notes:
+#   * F12 shows the drop-down; while it has focus, F12 hides it again.
+#     Pressing F12 while another application is focused re-raises it
+#     (so a half-hidden window is never lost) - same as Guake's "hotkey
+#     shows, Esc/F12 hides".
+#   * Escape closes the drop-down in xfce4-terminal only if you enable
+#     "Preferences -> Drop-down -> Hide drop-down when it loses focus".
+#   * Logs: ~/.config/term-guake/log  (keyboard shortcuts fail silently,
+#     so check this file first).
+
+set -euo pipefail
+
+# ---------------- user settings (edit freely) ----------------
+STEP=5              # % change per key press (opacity/height/width)
+DEF_HEIGHT=50       # values used by `reset`
+DEF_WIDTH=100
+DEF_OPACITY=70
+WAIT_TIMEOUT=50     # iterations for wait_visible (0.1s each = 5s default)
+
+# key|command  (XFCE keyboard-shortcut syntax). Super+Alt/Ctrl+Shift
+# avoid the shortcuts that XFCE and xfwm4 already use.
+KEYS=(
+  "F12|toggle"
+  "<Super><Alt>Return|fullscreen"
+  "<Super><Alt>Up|height up"
+  "<Super><Alt>Down|height down"
+  "<Super><Alt>Right|width up"
+  "<Super><Alt>Left|width down"
+  "<Ctrl><Shift>Up|opacity up"
+  "<Ctrl><Shift>Down|opacity down"
+  "<Super><Alt>Home|reset"
+  "<Super><Alt>End|edge toggle"
+)
+# --------------------------------------------------------------
+
+SELF=$(readlink -f "$0")
+CONF_DIR="${XDG_CONFIG_HOME:-$HOME/.config}/term-guake"
+STATE="$CONF_DIR/state"
+LOG="$CONF_DIR/log"
+CONF_FILE="$CONF_DIR/config"
+mkdir -p "$CONF_DIR"
+
+# lock to prevent concurrent instances (e.g. double-press F12)
+if command -v flock >/dev/null 2>&1; then
+  exec 200>"$CONF_DIR/lock"
+  flock -n 200 || exit 0
+fi
+
+# safe source: only allow KEY=VALUE lines, no code execution
+safe_source() {
+  local file="$1" line key val
+  [ -f "$file" ] || return 0
+  while IFS= read -r line; do
+    # skip comments and empty lines
+    [[ "$line" =~ ^[[:space:]]*# ]] && continue
+    [[ -z "${line// }" ]] && continue
+    # only allow KEY=VALUE where KEY is a valid variable name
+    if [[ "$line" =~ ^([A-Za-z_][A-Za-z0-9_]*)=(.*)$ ]]; then
+      key="${BASH_REMATCH[1]}"
+      val="${BASH_REMATCH[2]}"
+      # strip surrounding quotes
+      val="${val#\"}"
+      val="${val%\"}"
+      printf -v "$key" '%s' "$val"
+    fi
+  done < "$file"
+}
+
+# optional user config overrides (STEP, DEF_*, WAIT_TIMEOUT, etc.)
+reload_config() {
+  safe_source "$CONF_FILE"
+  return 0
+}
+reload_config
+
+# persisted state (only opacity is not stored anywhere else)
+OPACITY=$DEF_OPACITY; RESTORE_H=""; RESTORE_W=""; RESTORE_ANIM=""
+safe_source "$STATE"
+
+save() {
+  printf 'OPACITY=%s\nRESTORE_H=%s\nRESTORE_W=%s\nRESTORE_ANIM=%s\n' \
+    "$OPACITY" "$RESTORE_H" "$RESTORE_W" "$RESTORE_ANIM" > "$STATE"
+}
+
+# cleanup on exit
+trap 'rm -f "$CONF_DIR/lock"' EXIT
+
+usage() {
+  cat <<'EOF'
+Usage: term-guake <command> [args]
+  toggle            show/hide the drop-down (starts it on first use)
+  show              show the drop-down (start if not running, re-apply opacity)
+  hide              hide the drop-down if visible
+  init              start it hidden (used by the login autostart entry)
+  fullscreen        toggle full-screen size (no animation, covers panel)
+  opacity up|down|set N     N = 20..100 (percent)
+  height  up|down|set N     N = 10..100 (percent of screen height)
+  width   up|down|set N     N = 20..100 (percent of screen width)
+  edge    top|bottom|toggle screen edge it drops from
+  align   left|center|right horizontal position when width < 100
+  ontop                 toggle always-on-top (needs wmctrl, while visible)
+  reset                 default size/opacity/alignment
+  status                print settings and live window info
+  version               print version
+  reload                reload config from ~/.config/term-guake/config
+  doctor                check compositor, dependencies, shortcuts
+  screenshot [file]      capture drop-down window (needs import/scrot/xwd)
+  install-keys | remove-keys   add/remove the keyboard shortcuts in KEYS
+EOF
+  exit "${1:-1}"
+}
+
+log() { printf '%s %s\n' "$(date '+%F %T')" "$*" >> "$LOG"
+        [ "$(wc -c < "$LOG" 2>/dev/null)" -gt 65536 ] && mv -f "$LOG" "$LOG.1"; }
+
+die() { echo "term-guake: $*" >&2; log "ERROR: $*"; exit 1; }
+
+clamp() { local v=$1; [[ $v =~ ^-?[0-9]+$ ]] || v=$2; (( v < $2 )) && v=$2; (( v > $3 )) && v=$3; echo "$v"; }
+
+# ---------------------------------------------------------------- window API
+# The drop-down window is identified by its window role. The tray
+# status-icon window and the hidden helper window have the same WM_CLASS
+# but a different (or no) role, so they can never be picked by mistake.
+DD_WIN_CACHE=""
+DD_WIN_CACHE_TIME=0
+
+dd_win() {
+  # Cache result for 1 second to avoid repeated xdotool/xprop calls
+  local now=$(date +%s)
+  if [[ -n "$DD_WIN_CACHE" ]] && (( now - DD_WIN_CACHE_TIME < 1 )); then
+    echo "$DD_WIN_CACHE"
+    return 0
+  fi
+  local w=""
+  for w in $(xdotool search --class xfce4-terminal 2>/dev/null); do
+    xprop -id "$w" WM_WINDOW_ROLE 2>/dev/null |
+      grep -q 'xfce4-terminal-dropdown' && {
+        DD_WIN_CACHE="$w"
+        DD_WIN_CACHE_TIME=$now
+        echo "$w"
+        return 0
+      }
+  done
+  DD_WIN_CACHE=""
+  DD_WIN_CACHE_TIME=$now
+  return 1
+}
+
+dd_visible() {
+  local w
+  w=$(dd_win) || return 1
+  xwininfo -id "$w" 2>/dev/null | grep -q 'IsViewable'
+}
+
+wait_visible() {
+  local i
+  for (( i = 0; i < WAIT_TIMEOUT; i++ )); do dd_visible && return 0; sleep 0.1; done
+  return 1
+}
+
+# xfce4-terminal owns the show/hide animation and the geometry, so all we
+# ever do is ask the terminal to toggle - never map/unmap the window
+# ourselves (that would desynchronise the terminal's own state).
+toggle_native() { setsid xfce4-terminal --drop-down >/dev/null 2>&1 </dev/null & }
+
+# ---------------------------------------------------------------- xfconf API
+get_prop() { xfconf-query -c xfce4-terminal -p "$1" 2>/dev/null; }
+
+set_prop() {   # set_prop <prop> <value>
+  xfconf-query -c xfce4-terminal -p "$1" -n -s "$2" >/dev/null 2>&1
+  local rc=$?
+  (( rc )) && log "xfconf-query $1=$2 failed (rc=$rc)"
+  return $rc
+}
+
+apply_opacity() {
+  local w
+  w=$(dd_win) || return 1
+  if ! xfconf-query -c xfwm4 -p /general/use_compositing 2>/dev/null | grep -q true; then
+    log "opacity: compositor is off (enable in Window Manager Tweaks)"
+    return 1
+  fi
+  xprop -id "$w" -f _NET_WM_WINDOW_OPACITY 32c \
+        -set _NET_WM_WINDOW_OPACITY "$((OPACITY * 4294967295 / 100))" \
+        >/dev/null 2>&1 || { log "xprop opacity failed on window $w"; return 1; }
+}
+
+# Geometry of the monitor under the mouse: MX MY MW MH (falls back to the
+# whole virtual screen). xfce4-terminal always shows the drop-down on the
+# monitor that holds the pointer, so that is the one that matters.
+monitor_geom() {
+  local mx my geom w h x y
+  MX=0; MY=0; MW=0; MH=0
+  eval "$(xdotool getmouselocation --shell 2>/dev/null)"
+  mx=${X:-0}; my=${Y:-0}
+  while read -r _ _ geom _; do
+    # match WxH+X+Y with optional /scaling suffixes (e.g. 1920/1080x1080/720+0+0)
+    [[ $geom =~ ^([0-9]+)(/[0-9]+)?x([0-9]+)(/[0-9]+)?\+(-?[0-9]+)\+(-?[0-9]+)$ ]] || continue
+    w=${BASH_REMATCH[1]}; h=${BASH_REMATCH[3]}; x=${BASH_REMATCH[5]}; y=${BASH_REMATCH[6]}
+    if (( mx >= x && mx < x + w && my >= y && my < y + h )); then
+      MX=$x; MY=$y; MW=$w; MH=$h; return 0
+    fi
+  done < <(xrandr --listmonitors 2>/dev/null | tail -n +2)
+  read -r MW MH < <(xdotool getdisplaygeometry 2>/dev/null)
+}
+
+# change_pct <prop> <up|down|set> <value> <lo> <hi> <fallback-when-missing>
+change_pct() {
+  local prop=$1 act=$2 val=$3 lo=$4 hi=$5 fb=$6 cur
+  cur=$(get_prop "$prop"); cur=${cur:-$fb}
+  [[ $cur =~ ^[0-9]+$ ]] || cur=$fb
+  case $act in
+    up)   cur=$((cur + STEP)) ;;
+    down) cur=$((cur - STEP)) ;;
+    set)  [[ $val =~ ^[0-9]+$ ]] || usage; cur=$val ;;
+    *)    usage ;;
+  esac
+  set_prop "$prop" "$(clamp "$cur" "$lo" "$hi")"
+}
+
+# change_opacity <up|down|set> <value>
+change_opacity() {
+  local act=$1 val=$2 cur=$OPACITY
+  case $act in
+    up)   cur=$((cur + STEP)) ;;
+    down) cur=$((cur - STEP)) ;;
+    set)  [[ $val =~ ^[0-9]+$ ]] || usage; cur=$val ;;
+    *)    usage ;;
+  esac
+  OPACITY=$(clamp "$cur" 20 100)
+  save
+  if dd_visible; then apply_opacity; fi
+  return 0
+}
+
+# ---------------------------------------------------------------- commands
+cmd_toggle() {
+  local w
+  if w=$(dd_win) && xwininfo -id "$w" 2>/dev/null | grep -q 'IsViewable'; then
+    # Guake-style: visible -> hide, no matter which window has the focus.
+    # Ask the terminal to hide it itself (activate first so that the
+    # terminal's own "toggle on focus" logic hides instead of re-raising).
+    xdotool windowactivate "$w" >/dev/null 2>&1   # ignore its warnings
+    sleep 0.15                                     # let focus settle
+    toggle_native
+  else
+    toggle_native
+    if ! wait_visible; then
+      echo "term-guake: drop-down window did not appear." >&2
+      log "toggle: window never appeared (is xfce4-terminal installed?)"
+      exit 1
+    fi
+    apply_opacity
+  fi
+}
+
+cmd_show() {
+  local w
+  if ! w=$(dd_win); then
+    toggle_native
+    wait_visible || { log "show: window never appeared"; exit 1; }
+  fi
+  apply_opacity
+}
+
+cmd_hide() {
+  local w
+  if w=$(dd_win) && xwininfo -id "$w" 2>/dev/null | grep -q 'IsViewable'; then
+    xdotool windowactivate "$w" >/dev/null 2>&1
+    sleep 0.15
+    toggle_native
+  fi
+}
+
+cmd_init() {   # start hidden, for the login autostart entry
+  dd_visible && return 0
+  if [ -z "$(dd_win)" ]; then   # not running yet: start it, then hide it
+    toggle_native
+    wait_visible || { log "init: window never appeared"; return 1; }
+    apply_opacity
+    sleep 0.3
+    toggle_native
+  fi
+  return 0
+}
+
+cmd_fullscreen() {
+  local h w
+  if [ -n "$RESTORE_H" ] && [ -n "$RESTORE_W" ]; then   # leave full screen
+    set_prop /dropdown-height "$RESTORE_H"
+    set_prop /dropdown-width  "$RESTORE_W"
+    set_prop /dropdown-animation-time "$RESTORE_ANIM"
+    RESTORE_H=""; RESTORE_W=""; RESTORE_ANIM=""
+  else                                                  # enter full screen
+    h=$(get_prop /dropdown-height); h=${h:-$DEF_HEIGHT}
+    w=$(get_prop /dropdown-width);  w=${w:-$DEF_WIDTH}
+    RESTORE_ANIM=$(get_prop /dropdown-animation-time); RESTORE_ANIM=${RESTORE_ANIM:-200}
+    RESTORE_H=$h; RESTORE_W=$w
+    set_prop /dropdown-height 100
+    set_prop /dropdown-width  100
+    set_prop /dropdown-animation-time 0
+    # true fullscreen: resize and move to cover entire screen (including panel)
+    local ww
+    if ww=$(dd_win); then
+      monitor_geom
+      xdotool windowsize "$ww" 100% 100% 2>/dev/null
+      xdotool windowmove "$ww" "$MX" "$MY" 2>/dev/null
+    fi
+  fi
+  save
+}
+
+cmd_edge() {   # 0 = top of the screen, 100 = bottom
+  case "${1:-}" in
+    top)    set_prop /dropdown-position-vertical 0 ;;
+    bottom) set_prop /dropdown-position-vertical 100 ;;
+    toggle) if [ "$(get_prop /dropdown-position-vertical)" = 0 ]
+            then set_prop /dropdown-position-vertical 100
+            else set_prop /dropdown-position-vertical 0; fi ;;
+    *)      usage ;;
+  esac
+  save
+}
+
+cmd_align() {   # 0 = left, 50 = centre, 100 = right
+  case "${1:-}" in
+    left)   set_prop /dropdown-position 0 ;;
+    center) set_prop /dropdown-position 50 ;;
+    right)  set_prop /dropdown-position 100 ;;
+    *)      usage ;;
+  esac
+  save
+}
+
+cmd_ontop() {   # optional, needs wmctrl
+  command -v wmctrl >/dev/null || die "wmctrl is not installed (sudo apt install wmctrl)"
+  local w hex
+  w=$(dd_win) || die "drop-down is not running (run: term-guake toggle)"
+  dd_visible || die "drop-down is hidden (run: term-guake toggle first)"
+  hex="0x$(printf '%x' "$w")"
+  if xprop -id "$w" _NET_WM_STATE 2>/dev/null | grep -q _NET_WM_STATE_ABOVE
+  then wmctrl -i -r "$hex" -b remove,above; echo "always-on-top: off (xfce4-terminal puts it back on top at the next show)"
+  else wmctrl -i -r "$hex" -b add,above;    echo "always-on-top: on"; fi
+}
+
+cmd_reset() {
+  RESTORE_H=""; RESTORE_W=""; RESTORE_ANIM=""; OPACITY=$DEF_OPACITY
+  set_prop /dropdown-height $DEF_HEIGHT
+  set_prop /dropdown-width  $DEF_WIDTH
+  set_prop /dropdown-position 50
+  set_prop /dropdown-position-vertical 0
+  set_prop /dropdown-animation-time 200
+  save
+  if dd_visible; then apply_opacity; fi
+  return 0
+}
+
+cmd_screenshot() {
+  local w
+  w=$(dd_win) || die "drop-down is not running (run: term-guake toggle)"
+  dd_visible || die "drop-down is hidden (run: term-guake toggle first)"
+  local out="${1:-$HOME/term-guake-screenshot.png}"
+  if command -v import >/dev/null 2>&1; then
+    import -window "$w" "$out" && echo "Saved $out"
+  elif command -v scrot >/dev/null 2>&1; then
+    scrot -u "$out" && echo "Saved $out"
+  elif command -v xwd >/dev/null 2>&1; then
+    xwd -id "$w" | convert xwd:- "$out" && echo "Saved $out"
+  else
+    die "no screenshot tool found (install imagemagick, scrot, or xwd)"
+  fi
+}
+
+cmd_doctor() {
+  local ok=0 fail=0
+
+  echo "== term-guake doctor =="
+  echo "version: term-guake v2.2"
+  echo
+
+  echo "-- session"
+  if [[ "${XDG_SESSION_TYPE:-}" != "wayland" ]]; then printf '  [OK]   X11 session\n'; ((ok++)); else printf '  [FAIL] Wayland session\n'; ((fail++)); fi
+  if [[ -n "${DISPLAY:-}" ]]; then printf '  [OK]   DISPLAY set\n'; ((ok++)); else printf '  [FAIL] DISPLAY not set\n'; ((fail++)); fi
+  echo
+
+  echo "-- dependencies"
+  command -v xfce4-terminal >/dev/null && { printf '  [OK]   xfce4-terminal\n'; ((ok++)); } || { printf '  [FAIL] xfce4-terminal\n'; ((fail++)); }
+  command -v xdotool >/dev/null && { printf '  [OK]   xdotool\n'; ((ok++)); } || { printf '  [FAIL] xdotool\n'; ((fail++)); }
+  command -v xprop >/dev/null && { printf '  [OK]   xprop\n'; ((ok++)); } || { printf '  [FAIL] xprop\n'; ((fail++)); }
+  command -v xwininfo >/dev/null && { printf '  [OK]   xwininfo\n'; ((ok++)); } || { printf '  [FAIL] xwininfo\n'; ((fail++)); }
+  command -v xrandr >/dev/null && { printf '  [OK]   xrandr\n'; ((ok++)); } || { printf '  [FAIL] xrandr\n'; ((fail++)); }
+  command -v xfconf-query >/dev/null && { printf '  [OK]   xfconf-query\n'; ((ok++)); } || { printf '  [FAIL] xfconf-query\n'; ((fail++)); }
+  command -v wmctrl >/dev/null && { printf '  [OK]   wmctrl (optional)\n'; ((ok++)); } || { printf '  [FAIL] wmctrl (optional)\n'; ((fail++)); }
+  echo
+
+  echo "-- compositor"
+  if xfconf-query -c xfwm4 -p /general/use_compositing 2>/dev/null | grep -q true; then printf '  [OK]   compositing on\n'; ((ok++)); else printf '  [FAIL] compositing off\n'; ((fail++)); fi
+  echo
+
+  echo "-- drop-down"
+  if dd_win >/dev/null 2>&1; then printf '  [OK]   xfce4-terminal running\n'; ((ok++)); else printf '  [FAIL] xfce4-terminal not running\n'; ((fail++)); fi
+  if dd_win >/dev/null 2>&1; then
+    if dd_visible; then printf '  [OK]   drop-down viewable\n'; ((ok++)); else printf '  [FAIL] drop-down not viewable\n'; ((fail++)); fi
+    if xprop -id "$(dd_win)" _NET_WM_WINDOW_OPACITY 2>/dev/null | grep -q .; then printf '  [OK]   opacity applied\n'; ((ok++)); else printf '  [FAIL] opacity not applied\n'; ((fail++)); fi
+  fi
+  echo
+
+  echo "-- shortcuts"
+  local bound=0 total=${#KEYS[@]}
+  for e in "${KEYS[@]}"; do
+    k=${e%%|*}
+    xfconf-query -c xfce4-keyboard-shortcuts -p "/commands/custom/$k" >/dev/null 2>&1 && ((bound++))
+  done
+  printf '  shortcuts: %d/%d bound\n' "$bound" "$total"
+  if (( bound < total )); then printf '  [FAIL] some shortcuts not bound (run: term-guake install-keys)\n'; ((fail++)); else printf '  [OK]   all shortcuts bound\n'; ((ok++)); fi
+  echo
+
+  echo "-- config"
+  [[ -f "$STATE" ]] && { printf '  [OK]   state file exists\n'; ((ok++)); } || { printf '  [FAIL] state file missing\n'; ((fail++)); }
+  [[ -w "$CONF_DIR" ]] && { printf '  [OK]   config dir writable\n'; ((ok++)); } || { printf '  [FAIL] config dir not writable\n'; ((fail++)); }
+  echo
+
+  printf '== %d passed, %d failed ==\n' "$ok" "$fail"
+  (( fail )) && return 1
+  return 0
+}
+
+cmd_status() {
+  echo "settings:"
+  printf '  opacity          %s%%\n' "$OPACITY"
+  printf '  height           %s%%  (/dropdown-height)\n'           "$(get_prop /dropdown-height)"
+  printf '  width            %s%%  (/dropdown-width)\n'            "$(get_prop /dropdown-width)"
+  printf '  align            %s  (/dropdown-position %s)\n' \
+    "$(case $(get_prop /dropdown-position) in 0) echo left;; 100) echo right;; *) echo center;; esac)" \
+    "$(get_prop /dropdown-position)"
+  printf '  edge             %s  (/dropdown-position-vertical %s)\n' \
+    "$(case $(get_prop /dropdown-position-vertical) in 0) echo top;; 100) echo bottom;; *) echo "other";; esac)" \
+    "$(get_prop /dropdown-position-vertical)"
+  [ -n "$RESTORE_H" ] && printf '  full screen      yes (size %sx%s saved)\n' "$RESTORE_W" "$RESTORE_H"
+  printf '  step             %s%%\n' "$STEP"
+  echo "window:"
+  local w
+  if w=$(dd_win); then
+    printf '  id               %s\n' "$w"
+    printf '  state            %s\n' "$(xwininfo -id "$w" 2>/dev/null | awk '/Map State:/{print $3}')"
+    printf '  size/position    %s\n' "$(xdotool getwindowgeometry "$w" 2>/dev/null | awk '/Position:/{p=$2} /Geometry:/{print $2}')"
+    printf '  opacity          %s (from _NET_WM_WINDOW_OPACITY)\n' \
+      "$(xprop -id "$w" _NET_WM_WINDOW_OPACITY 2>/dev/null | sed 's/.*= //;s/^$/unset/')"
+  else
+    echo "  not running (F12 / term-guake toggle starts it)"
+  fi
+  echo "monitor:"
+  monitor_geom
+  printf '  geometry         %sx%s+%s+%s\n' "$MW" "$MH" "$MX" "$MY"
+}
+
+install_keys() {
+  local e k c rc
+  for e in "${KEYS[@]}"; do
+    k=${e%%|*}; c=${e#*|}
+    # validate key format
+    if [[ -z "$k" || -z "$c" ]]; then
+      echo "SKIP: invalid key entry '$e'"; continue
+    fi
+    xfconf-query -c xfce4-keyboard-shortcuts -t string \
+      -p "/commands/custom/$k" -s "$SELF $c" >/dev/null 2>&1
+    rc=$?
+    if (( rc )); then
+      echo "FAILED: $k (rc=$rc)"; log "install-keys: $k failed rc=$rc"
+    else
+      echo "bound $k -> term-guake $c"
+    fi
+  done
+}
+
+remove_keys() {
+  local e k rc
+  for e in "${KEYS[@]}"; do
+    k=${e%%|*}
+    xfconf-query -c xfce4-keyboard-shortcuts -r -p "/commands/custom/$k" >/dev/null 2>&1
+    rc=$?
+    if (( rc )); then
+      echo "FAILED: $k (rc=$rc)"; log "remove-keys: $k failed rc=$rc"
+    else
+      echo "removed $k"
+    fi
+  done
+}
+
+case "${1:-}" in
+  toggle)       cmd_toggle ;;
+  show)         cmd_show ;;
+  hide)         cmd_hide ;;
+  init)         cmd_init ;;
+  fullscreen)   cmd_fullscreen ;;
+  opacity)      change_opacity "${2:-}" "${3:-}" ;;
+  height)       change_pct /dropdown-height "${2:-}" "${3:-}" 10 100 "$DEF_HEIGHT"
+                RESTORE_H=""; RESTORE_W=""; save ;;
+  width)        change_pct /dropdown-width "${2:-}" "${3:-}" 20 100 "$DEF_WIDTH"
+                RESTORE_H=""; RESTORE_W=""; save ;;
+  edge)         cmd_edge "${2:-}" ;;
+  align)        cmd_align "${2:-}" ;;
+  ontop)        cmd_ontop ;;
+  reset)        cmd_reset ;;
+  status)       cmd_status ;;
+  version)      echo "term-guake v2.2"; exit 0 ;;
+  reload)       reload_config; echo "Config reloaded" ;;
+  doctor)       cmd_doctor ;;
+  screenshot)   cmd_screenshot "${2:-}" ;;
+  install-keys) install_keys ;;
+  remove-keys)  remove_keys ;;
+  -h|--help|help) usage 0 ;;
+  "")             usage ;;
+  *)            echo "term-guake: unknown command: $1" >&2; usage ;;
+esac
