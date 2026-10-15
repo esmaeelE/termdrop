@@ -1,11 +1,11 @@
 [Unit]
-Description=term-guake drop-down terminal (start hidden at login)
+Description=termdrop drop-down terminal (start hidden at login)
 After=graphical-session.target
 PartOf=graphical-session.target
 
 [Service]
 Type=oneshot
-ExecStart=%h/.local/bin/term-guake init
+ExecStart=%h/.local/bin/termdrop init
 RemainAfterExit=yes
 
 [Install]

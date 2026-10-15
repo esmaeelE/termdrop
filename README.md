@@ -1,4 +1,4 @@
-# term-guake: Guake-style drop-down terminal for XFCE
+# termdrop: Guake-style drop-down terminal for XFCE
 
 Wraps `xfce4-terminal --drop-down` with a helper script that adds global
 shortcuts for toggle, full screen, opacity, height, width, screen edge and
@@ -9,7 +9,7 @@ compositor (Settings > Window Manager Tweaks > Compositor).
 
 ## Install
 
-    tar xzf term-guake-pkg.tar.gz && cd term-guake-pkg
+    tar xzf termdrop-pkg.tar.gz && cd termdrop-pkg
     ./install.sh --tmux
 
 Options: `--tmux` (add tmux config), `--no-keys` (skip shortcuts),
@@ -20,14 +20,14 @@ Uninstall with `./uninstall.sh`.
 
 Terminal > Preferences > Drop-down:
 - untick "Keep window open when it loses focus" to hide on click-away
-- set the drop-down size/position you like (term-guake changes the same
+- set the drop-down size/position you like (termdrop changes the same
   settings, so its shortcuts will override them)
 
 Optional, for tmux inside the drop-down: Preferences > General >
 "Run a custom command instead of my shell": `tmux new-session -A -s guake`
 (this applies to every xfce4-terminal window, not just the drop-down).
 
-## Global shortcuts (edit KEYS at top of term-guake, then remove-keys + install-keys)
+## Global shortcuts (edit KEYS at top of termdrop, then remove-keys + install-keys)
 
 | Key | Action |
 |---|---|
@@ -38,35 +38,42 @@ Optional, for tmux inside the drop-down: Preferences > General >
 | Ctrl+Shift+Up / Down | Opacity +/- 5% |
 | Super+Alt+Home | Reset size and opacity |
 | Super+Alt+End | Top / bottom edge |
+| Super+Alt+Print | Screenshot the drop-down |
+| Super+Shift+Print | Start / stop screen recording |
+
+Both capture commands save to `~/termdrop-screenshot.png` and
+`~/termdrop-screenrecord.mp4` by default, pop a notification, and accept an
+output path as their first argument.
 
 `align left|center|right` and `width set 60` have no default key; add your
 own entry to `KEYS` if you want one.
 
 ## Commands
 
-    term-guake toggle       show/hide (F12)
-    term-guake show         show (start if needed, re-apply opacity)
-    term-guake hide         hide if visible
-    term-guake init         start hidden (used by autostart)
-    term-guake fullscreen   toggle full-screen (no animation, covers panel)
-    term-guake opacity up|down|set N
-    term-guake height up|down|set N
-    term-guake width  up|down|set N
-    term-guake edge top|bottom|toggle
-    term-guake align left|center|right
-    term-guake ontop        toggle always-on-top (needs wmctrl)
-    term-guake reset        restore defaults
-    term-guake status       show settings + live window info
-    term-guake version      print version
-    term-guake doctor       check compositor, dependencies, shortcuts
-    term-guake reload       reload config from ~/.config/term-guake/config
-    term-guake screenshot   capture drop-down window (needs import/scrot/xwd)
-    term-guake install-keys / remove-keys
+    termdrop toggle       show/hide (F12)
+    termdrop show         show (start if needed, re-apply opacity)
+    termdrop hide         hide if visible
+    termdrop init         start hidden (used by autostart)
+    termdrop fullscreen   toggle full-screen (no animation, covers panel)
+    termdrop opacity up|down|set N
+    termdrop height up|down|set N
+    termdrop width  up|down|set N
+    termdrop edge top|bottom|toggle
+    termdrop align left|center|right
+    termdrop ontop        toggle always-on-top (needs wmctrl)
+    termdrop reset        restore defaults
+    termdrop status       show settings + live window info
+    termdrop version      print version
+    termdrop doctor       check compositor, dependencies, shortcuts
+    termdrop reload       reload config from ~/.config/termdrop/config
+    termdrop screenshot   capture drop-down window (needs import/scrot/xwd)
+    termdrop screenrecord record the drop-down window to MP4 (needs ffmpeg, toggle)
+    termdrop install-keys / remove-keys
 
 ## Configuration
 
-Edit the variables at the top of `term-guake` (STEP, DEF_HEIGHT, DEF_WIDTH,
-DEF_OPACITY, WAIT_TIMEOUT, KEYS). You can also create `~/.config/term-guake/config`
+Edit the variables at the top of `termdrop` (STEP, DEF_HEIGHT, DEF_WIDTH,
+DEF_OPACITY, WAIT_TIMEOUT, KEYS). You can also create `~/.config/termdrop/config`
 to override them without modifying the script:
 
     STEP=10
@@ -75,20 +82,20 @@ to override them without modifying the script:
 
 ## Bash completion
 
-Copy `term-guake-completion.bash` to `~/.local/share/bash-completion/completions/term-guake`
+Copy `termdrop-completion.bash` to `~/.local/share/bash-completion/completions/termdrop`
 (or source it from `~/.bashrc`) to enable tab-completion for all commands
 and subcommands:
 
-    $ term-guake <Tab>
-    toggle  show  hide  init  fullscreen  opacity  height  width  edge  align  ontop  reset  status  version  reload  doctor  screenshot  install-keys  remove-keys
+    $ termdrop <Tab>
+    toggle  show  hide  init  fullscreen  opacity  height  width  edge  align  ontop  reset  status  version  reload  doctor  screenshot  screenrecord  install-keys  remove-keys
 
-    $ term-guake edge <Tab>
+    $ termdrop edge <Tab>
     top  bottom  toggle
 
-    $ term-guake align <Tab>
+    $ termdrop align <Tab>
     left  center  right
 
-    $ term-guake opacity <Tab>
+    $ termdrop opacity <Tab>
     up  down  set
 
 ## How it works (and why it is reliable)
@@ -114,6 +121,12 @@ and subcommands:
 - State and config files are parsed with `safe_source()` which only allows
   `KEY=VALUE` lines, preventing code execution from tampered files.
 
+## New in v2.3
+
+- **Renamed to `termdrop`** — the command, config dir, and all files are now `termdrop` instead of `term-guake`
+- **Migration** — existing installs are migrated automatically: `~/.config/term-guake` becomes `~/.config/termdrop`, and the tmux.conf marker is renamed
+- **Fixed `doctor` crash** — `((ok++))` under `set -e` returned failure when the counter was 0; now uses `((++ok))`
+
 ## New in v2.2
 
 - **Bug fixes** — removed duplicate `fullscreen)` case, removed unused `fullscreen_height()` and `XFCE_TERM_PROPS`
@@ -132,11 +145,11 @@ and subcommands:
 - **`show` / `hide` commands** — show without toggling, hide without toggling
 - **`version` command** — print installed version
 - **`doctor` command** — built-in diagnostics (compositor, dependencies, shortcuts)
-- **Config file** — `~/.config/term-guake/config` for overrides without editing the script
+- **Config file** — `~/.config/termdrop/config` for overrides without editing the script
 - **`WAIT_TIMEOUT`** — configurable timeout for window appearance (default 5s)
 - **Compositor check** — `apply_opacity` detects if compositor is off and logs a helpful message
 - **Bash completion** — tab-completion for all commands and subcommands
-- **Man page** — `man term-guake` for full documentation
+- **Man page** — `man termdrop` for full documentation
 - **systemd user service** — alternative to XFCE autostart (`./install.sh --systemd`)
 - **Makefile** — `make test` for syntax checking, `make clean` for cleanup
 - **Improved error handling** — `set -euo pipefail` in all scripts, `clamp` guards against invalid input
@@ -180,18 +193,18 @@ you want splits.
 ## Troubleshooting
 
 - Nothing happens when a key is pressed: check
-  `~/.config/term-guake/log` - the script logs failures there, because a
+  `~/.config/termdrop/log` - the script logs failures there, because a
   keyboard shortcut has nowhere to print an error.
 - "Drop-down window did not appear": check `echo $XDG_SESSION_TYPE` is
   `x11`, and that `xfce4-terminal --drop-down` works when run by hand.
 - Opacity does not change: the compositor is off
   (`xfconf-query -c xfwm4 -p /general/use_compositing` should print `true`).
 - Fullscreen doesn't cover the panel: this is expected with xfce4-terminal's
-  drop-down (it respects the work area). Use `term-guake fullscreen` which
+  drop-down (it respects the work area). Use `termdrop fullscreen` which
   uses xdotool to force true fullscreen.
 - A key does nothing: another shortcut owns it; check xfce4-keyboard-settings
-  or `xfconf-query -c xfce4-keyboard-shortcuts -lv | grep term-guake`.
+  or `xfconf-query -c xfce4-keyboard-shortcuts -lv | grep termdrop`.
 - Run `./diagnose.sh > report.txt 2>&1` and look at the window labelled
   DROP-DOWN to see the live values.
-- Run `term-guake doctor` for built-in diagnostics.
+- Run `termdrop doctor` for built-in diagnostics.
 - F12 is global and no longer reaches other apps; change it in `KEYS`.

@@ -1,12 +1,12 @@
-.TH TERM-GUAKE 1 "2026" "term-guake v2.2" "User Commands"
+.TH TERMDROP 1 "2026" "termdrop v2.3" "User Commands"
 .SH NAME
-term-guake \- Guake-style drop-down terminal control for XFCE
+termdrop \- Guake-style drop-down terminal control for XFCE
 .SH SYNOPSIS
-.B term-guake
+.B termdrop
 .I command
 .RI [ arguments ]
 .SH DESCRIPTION
-.B term-guake
+.B termdrop
 wraps
 .BR xfce4-terminal (1)
 \fB\-\-drop-down\fR with a helper script that adds global keyboard
@@ -60,13 +60,20 @@ Print settings and live window info.
 Print version string.
 .TP
 .B reload
-Reload config from ~/.config/term-guake/config.
+Reload config from ~/.config/termdrop/config.
 .TP
 .B doctor
 Run built-in diagnostics (checks compositor, dependencies, session type).
 .TP
 .B screenshot [file]
-Capture drop-down window to file (default: ~/term-guake-screenshot.png).
+Capture drop-down window to file (default: ~/termdrop-screenshot.png).
+Uses ImageMagick import, falling back to scrot or xwd.
+
+.B screenrecord [file]
+Record the drop-down window to an MP4 file (default: ~/termdrop-screenrecord.mp4).
+This is a toggle: running it again stops the current recording.
+SIGINT is sent to ffmpeg so the MP4 container is finalized cleanly.
+Requires ffmpeg with x11grab and libx264.
 Uses import, scrot, or xwd.
 .TP
 .B install-keys
@@ -76,23 +83,23 @@ Add keyboard shortcuts in KEYS to XFCE.
 Remove keyboard shortcuts from XFCE.
 .SH FILES
 .TP
-.I ~/.local/bin/term-guake
+.I ~/.local/bin/termdrop
 The main script.
 .TP
-.I ~/.config/term-guake/state
+.I ~/.config/termdrop/state
 Persisted state (opacity, fullscreen restore values).
 .TP
-.I ~/.config/term-guake/config
+.I ~/.config/termdrop/config
 Optional user config overrides (STEP, DEF_HEIGHT, DEF_WIDTH, DEF_OPACITY,
 WAIT_TIMEOUT, KEYS).
 .TP
-.I ~/.config/term-guake/log
+.I ~/.config/termdrop/log
 Error log (keyboard shortcuts fail silently, so check this first).
 .TP
-.I ~/.config/term-guake/lock
+.I ~/.config/termdrop/lock
 Lock file (prevents concurrent instances).
 .TP
-.I ~/.config/autostart/term-guake.desktop
+.I ~/.config/autostart/termdrop.desktop
 Autostart entry (created by install.sh).
 .SH ENVIRONMENT
 .TP
@@ -104,22 +111,22 @@ Iterations for wait_visible (0.1s each, default: 50 = 5s).
 .SH EXAMPLES
 .TP
 Show/hide the drop-down:
-.B term-guake toggle
+.B termdrop toggle
 .TP
 Set opacity to 80%:
-.B term-guake opacity set 80
+.B termdrop opacity set 80
 .TP
 Increase height by 5%:
-.B term-guake height up
+.B termdrop height up
 .TP
 Switch to bottom edge:
-.B term-guake edge bottom
+.B termdrop edge bottom
 .TP
 Run diagnostics:
-.B term-guake doctor
+.B termdrop doctor
 .TP
 Reload config:
-.B term-guake reload
+.B termdrop reload
 .SH SECURITY
 State and config files are parsed with
 .BR safe_source ()
@@ -136,4 +143,4 @@ Written for a Persian-speaking Ubuntu/XFCE user in Frankfurt.
 GPL-3.0-or-later
 .SH BUGS
 Report issues at the project repository or check
-.IR ~/.config/term-guake/log .
+.IR ~/.config/termdrop/log .

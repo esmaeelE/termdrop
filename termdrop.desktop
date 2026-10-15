@@ -1,15 +1,15 @@
 [Desktop Entry]
 Type=Application
 Version=1.0
-Name=term-guake
+Name=termdrop
 GenericName=Drop-down Terminal
 Comment=Guake-style drop-down terminal for XFCE
 Comment[fa]=ترمینال کشویی به سبک گیک برای اکس‌اف‌سی‌ای
-Exec=@BIN@/term-guake init
+Exec=@BIN@/termdrop init
 Terminal=false
 Icon=utilities-terminal
 Categories=System;TerminalEmulator;Utility;
-Keywords=terminal;dropdown;guake;xfce;console;
+Keywords=terminal;dropdown;termdrop;guake;xfce;console;
 StartupNotify=false
 OnlyShowIn=XFCE;
 X-GNOME-Autostart-enabled=true

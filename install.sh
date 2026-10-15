@@ -1,5 +1,5 @@
 #!/bin/bash
-# Installer for term-guake. Usage: ./install.sh [--tmux] [--no-keys] [--no-autostart] [--systemd] [--no-systemd]
+# Installer for termdrop. Usage: ./install.sh [--tmux] [--no-keys] [--no-autostart] [--systemd] [--no-systemd]
 set -euo pipefail
 
 DIR=$(dirname "$(readlink -f "$0")")
@@ -17,7 +17,7 @@ for a in "$@"; do
 done
 
 if [ "${XDG_SESSION_TYPE:-}" = "wayland" ]; then
-  echo "WARNING: Wayland session detected. term-guake needs X11 and will not work here."
+  echo "WARNING: Wayland session detected. termdrop needs X11 and will not work here."
 fi
 
 # dependencies
@@ -35,40 +35,56 @@ if (( ${#need[@]} )); then
   sudo apt-get install -y "${need[@]}" || { echo "apt install failed"; exit 1; }
 fi
 
+# migrate config from the previous name (term-guake)
+NEW_CONF="${XDG_CONFIG_HOME:-$HOME/.config}/termdrop"
+OLD_CONF="${XDG_CONFIG_HOME:-$HOME/.config}/term-guake"
+if [[ -d "$OLD_CONF" && ! -e "$NEW_CONF" ]]; then
+  mv "$OLD_CONF" "$NEW_CONF"
+  echo "Migrated config from ~/.config/term-guake"
+fi
+
+# migrate tmux.conf marker from the previous name
+if [ -f "$HOME/.tmux.conf" ] && grep -q '# >>> term-guake >>>' "$HOME/.tmux.conf"; then
+  sed -i 's/# >>> term-guake >>>/# >>> termdrop >>>/; s/# <<< term-guake <<</# <<< termdrop <<</' "$HOME/.tmux.conf"
+fi
+
+# remove old binary if present
+rm -f "$BIN/term-guake"
+
 # script
 mkdir -p "$BIN"
-install -m 755 "$DIR/term-guake" "$BIN/term-guake"
-echo "Installed $BIN/term-guake"
+install -m 755 "$DIR/termdrop" "$BIN/termdrop"
+echo "Installed $BIN/termdrop"
 case ":$PATH:" in *":$BIN:"*) ;; *) echo "Note: $BIN is not in your PATH (log out/in, or add it to ~/.profile)." ;; esac
 
 # autostart (XFCE desktop entry or systemd user service)
 if (( USE_SYSTEMD )); then
   mkdir -p "$HOME/.config/systemd/user"
-  cp "$DIR/term-guake.service" "$HOME/.config/systemd/user/term-guake.service"
+  cp "$DIR/termdrop.service" "$HOME/.config/systemd/user/termdrop.service"
   systemctl --user daemon-reload
-  systemctl --user enable term-guake.service
+  systemctl --user enable termdrop.service
   echo "systemd user service installed and enabled"
   AUTO=0  # skip XFCE autostart if systemd is used
 fi
 if (( AUTO )); then
   mkdir -p "$HOME/.config/autostart"
-  sed "s|@BIN@|$BIN|" "$DIR/term-guake.desktop" > "$HOME/.config/autostart/term-guake.desktop"
+  sed "s|@BIN@|$BIN|" "$DIR/termdrop.desktop" > "$HOME/.config/autostart/termdrop.desktop"
   echo "Autostart entry created"
 fi
 
 # keyboard shortcuts
 if (( KEYS )); then
-  "$BIN/term-guake" install-keys
+  "$BIN/termdrop" install-keys
 fi
 
 # tmux
 if (( WANT_TMUX )); then
   CONF="$HOME/.tmux.conf"
   touch "$CONF"
-  if grep -q '# >>> term-guake >>>' "$CONF"; then
+  if grep -q '# >>> termdrop >>>' "$CONF"; then
     echo "tmux config already installed"
   else
-    { echo '# >>> term-guake >>>'; cat "$DIR/tmux-guake.conf"; echo '# <<< term-guake <<<'; } >> "$CONF"
+    { echo '# >>> termdrop >>>'; cat "$DIR/tmux-guake.conf"; echo '# <<< termdrop <<<'; } >> "$CONF"
     echo "Appended Guake-style config to $CONF"
   fi
   echo "To start tmux automatically in the drop-down: Terminal > Preferences > General >"
@@ -78,18 +94,18 @@ fi
 # bash completion
 COMPLETION_DIR="$HOME/.local/share/bash-completion/completions"
 if [ -d "$COMPLETION_DIR" ] || mkdir -p "$COMPLETION_DIR" 2>/dev/null; then
-  cp "$DIR/term-guake-completion.bash" "$COMPLETION_DIR/term-guake"
-  echo "Bash completion installed to $COMPLETION_DIR/term-guake"
+  cp "$DIR/termdrop-completion.bash" "$COMPLETION_DIR/termdrop"
+  echo "Bash completion installed to $COMPLETION_DIR/termdrop"
 fi
 
 # man page
 MAN_DIR="$HOME/.local/share/man/man1"
 if command -v man >/dev/null 2>&1; then
   mkdir -p "$MAN_DIR"
-  cp "$DIR/term-guake.1" "$MAN_DIR/term-guake.1"
-  echo "Man page installed to $MAN_DIR/term-guake.1"
+  cp "$DIR/termdrop.1" "$MAN_DIR/termdrop.1"
+  echo "Man page installed to $MAN_DIR/termdrop.1"
 fi
 
 echo
-echo "Done. Press F12 (or run: term-guake toggle) to test."
-echo "Run 'term-guake doctor' to verify everything is working."
+echo "Done. Press F12 (or run: termdrop toggle) to test."
+echo "Run 'termdrop doctor' to verify everything is working."

@@ -1,7 +1,7 @@
 PREFIX ?= $(HOME)
 BINDIR = $(PREFIX)/.local/bin
 AUTOSTART = $(HOME)/.config/autostart
-CONFIG = $(HOME)/.config/term-guake
+CONFIG = $(HOME)/.config/termdrop
 
 .PHONY: all install uninstall diagnose clean test
 
@@ -21,9 +21,10 @@ clean:
 
 test:
 	@echo "Running basic tests..."
-	@bash -n term-guake && echo "syntax OK"
+	@bash -n termdrop && echo "syntax OK"
 	@bash -n install.sh && echo "install.sh syntax OK"
 	@bash -n uninstall.sh && echo "uninstall.sh syntax OK"
 	@bash -n diagnose.sh && echo "diagnose.sh syntax OK"
-	@./term-guake version
+	@./termdrop version
+	@./termdrop doctor >/dev/null 2>&1 && echo "doctor OK" || echo "doctor reports issues (expected on fresh system)"
 	@echo "All tests passed"

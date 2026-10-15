@@ -1,6 +1,26 @@
 # Changelog
 
-All notable changes to term-guake are documented in this file.
+All notable changes to termdrop are documented in this file.
+
+## [v2.3] - 2026-10-13
+
+### Changed
+- **Renamed the project from term-guake to termdrop** (command, config dir, all files)
+- Existing installs migrate automatically: `~/.config/term-guake` is moved to `~/.config/termdrop` on first run; `install.sh` also renames the tmux.conf marker and removes the old binary
+- Version is now a single `VERSION` variable in the script
+- **`screenrecord` command** — record the drop-down window to MP4 with ffmpeg x11grab + libx264 (toggle: run again to stop, SIGINT for clean finalize); `screenshot` now pops a notification too
+- **Capture shortcuts** — Super+Alt+Print screenshots, Super+Shift+Alt+Print toggles recording
+
+### Fixed
+- `install_keys` could not create new bindings: the `-n` flag had been dropped, so keys not already present (e.g. the new capture keys) failed — and under `set -e` the script died silently. Added `-n` and made failures non-fatal (`|| rc=$?`)
+- `remove_keys` had the same `set -e` silent-exit on failure
+- `screenrecord` used a hardcoded `:0.0` display instead of `$DISPLAY`, so it crashed on any display other than `:0.0`
+- `screenrecord` could fail when the drop-down extends past the screen edge (e.g. fullscreen); the capture area is now clamped to the screen size
+- Typo in the screenshot shortcut: the command was `creenshot`, missing the leading `s`
+- The screenrecord shortcut used a 3-modifier combo (`Super+Shift+Alt+Print`) that XFCE does not recognize; changed to `Super+Shift+Print`
+
+### Fixed
+- `doctor` exited early with code 1: `((ok++))` under `set -e` fails when the counter is 0; pre-increment (`((++ok))`) fixes it
 
 ## [v2.2] - 2026-10-13
 
@@ -31,21 +51,21 @@ All notable changes to term-guake are documented in this file.
 - `hide` command — hide without toggling
 - `version` command — print installed version
 - `doctor` command — built-in diagnostics (compositor, dependencies, session type)
-- `reload` command — reload config from `~/.config/term-guake/config`
-- Config file support (`~/.config/term-guake/config`) for overrides without editing the script
+- `reload` command — reload config from `~/.config/termdrop/config`
+- Config file support (`~/.config/termdrop/config`) for overrides without editing the script
 - `WAIT_TIMEOUT` — configurable timeout for window appearance (default 5s)
 - Compositor check in `apply_opacity` — logs helpful message if compositing is off
-- Bash completion (`term-guake-completion.bash`)
+- Bash completion (`termdrop-completion.bash`)
 - Makefile (`make test`, `make clean`)
-- Man page (`term-guake.1`)
-- systemd user service (`term-guake.service`)
+- Man page (`termdrop.1`)
+- systemd user service (`termdrop.service`)
 - `set -euo pipefail` in all scripts
 - `clamp` guards against empty/non-numeric input
 - `flock` lock file prevents concurrent instances (double-F12 safe)
 - `install_keys` refreshes stale bindings (dropped `-n` flag)
 - `cmd_toggle` caches window lookup (no double `xdotool search`)
 - `cmd_status` shows `STEP` and monitor geometry
-- `diagnose.sh` shows `term-guake version` and config file
+- `diagnose.sh` shows `termdrop version` and config file
 - Desktop file: added `Icon` and `Categories`
 - GPL-3.0-or-later license
 

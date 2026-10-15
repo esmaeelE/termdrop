@@ -1,6 +1,6 @@
 #!/bin/bash
-# term-guake: Guake-style drop-down control for xfce4-terminal   (v2.2)
-# Copyright (C) 2026 term-guake contributors
+# termdrop: Guake-style drop-down control for xfce4-terminal   (v2.3)
+# Copyright (C) 2026 termdrop contributors
 # SPDX-License-Identifier: GPL-3.0-or-later
 #
 # X11 only (not Wayland). Needs:  sudo apt install xdotool x11-utils
@@ -26,7 +26,7 @@
 #     entire screen (including under the panel), because xfce4-terminal's
 #     drop-down inherently respects the work area.
 #
-# Usage: term-guake <command> [args]
+# Usage: termdrop <command> [args]
 #   toggle            show/hide the drop-down (starts it on first use)
 #   show              show the drop-down (start if not running, re-apply opacity)
 #   hide              hide the drop-down if visible
@@ -41,7 +41,7 @@
 #   reset                 default size/opacity/alignment
 #   status                print settings and live window info
 #   version               print version
-#   reload                reload config from ~/.config/term-guake/config
+#   reload                reload config from ~/.config/termdrop/config
 #   doctor                check compositor, dependencies, shortcuts
 #   install-keys | remove-keys   add/remove the keyboard shortcuts in KEYS
 #
@@ -52,10 +52,11 @@
 #     shows, Esc/F12 hides".
 #   * Escape closes the drop-down in xfce4-terminal only if you enable
 #     "Preferences -> Drop-down -> Hide drop-down when it loses focus".
-#   * Logs: ~/.config/term-guake/log  (keyboard shortcuts fail silently,
+#   * Logs: ~/.config/termdrop/log  (keyboard shortcuts fail silently,
 #     so check this file first).
 
 set -euo pipefail
+VERSION="2.3"
 
 # ---------------- user settings (edit freely) ----------------
 STEP=5              # % change per key press (opacity/height/width)
@@ -77,14 +78,23 @@ KEYS=(
   "<Ctrl><Shift>Down|opacity down"
   "<Super><Alt>Home|reset"
   "<Super><Alt>End|edge toggle"
+  "<Super><Alt>Print|screenshot"
+  "<Super><Shift>Print|screenrecord"
 )
 # --------------------------------------------------------------
 
 SELF=$(readlink -f "$0")
-CONF_DIR="${XDG_CONFIG_HOME:-$HOME/.config}/term-guake"
+CONF_DIR="${XDG_CONFIG_HOME:-$HOME/.config}/termdrop"
 STATE="$CONF_DIR/state"
 LOG="$CONF_DIR/log"
 CONF_FILE="$CONF_DIR/config"
+
+# one-time migration from the previous name (term-guake)
+OLD_CONF_DIR="${XDG_CONFIG_HOME:-$HOME/.config}/term-guake"
+if [[ -d "$OLD_CONF_DIR" && ! -e "$CONF_DIR" ]]; then
+  mv "$OLD_CONF_DIR" "$CONF_DIR"
+fi
+
 mkdir -p "$CONF_DIR"
 
 # lock to prevent concurrent instances (e.g. double-press F12)
@@ -134,7 +144,7 @@ trap 'rm -f "$CONF_DIR/lock"' EXIT
 
 usage() {
   cat <<'EOF'
-Usage: term-guake <command> [args]
+Usage: termdrop <command> [args]
   toggle            show/hide the drop-down (starts it on first use)
   show              show the drop-down (start if not running, re-apply opacity)
   hide              hide the drop-down if visible
@@ -149,9 +159,10 @@ Usage: term-guake <command> [args]
   reset                 default size/opacity/alignment
   status                print settings and live window info
   version               print version
-  reload                reload config from ~/.config/term-guake/config
+  reload                reload config from ~/.config/termdrop/config
   doctor                check compositor, dependencies, shortcuts
   screenshot [file]      capture drop-down window (needs import/scrot/xwd)
+  screenrecord [file]    record the drop-down window (needs ffmpeg, toggle)
   install-keys | remove-keys   add/remove the keyboard shortcuts in KEYS
 EOF
   exit "${1:-1}"
@@ -160,7 +171,13 @@ EOF
 log() { printf '%s %s\n' "$(date '+%F %T')" "$*" >> "$LOG"
         [ "$(wc -c < "$LOG" 2>/dev/null)" -gt 65536 ] && mv -f "$LOG" "$LOG.1"; }
 
-die() { echo "term-guake: $*" >&2; log "ERROR: $*"; exit 1; }
+die() { echo "termdrop: $*" >&2; log "ERROR: $*"; exit 1; }
+
+notify() {
+  if command -v notify-send >/dev/null 2>&1; then
+    notify-send -a termdrop -u low "termdrop: $1" >/dev/null 2>&1 || true
+  fi
+}
 
 clamp() { local v=$1; [[ $v =~ ^-?[0-9]+$ ]] || v=$2; (( v < $2 )) && v=$2; (( v > $3 )) && v=$3; echo "$v"; }
 
@@ -293,7 +310,7 @@ cmd_toggle() {
   else
     toggle_native
     if ! wait_visible; then
-      echo "term-guake: drop-down window did not appear." >&2
+      echo "termdrop: drop-down window did not appear." >&2
       log "toggle: window never appeared (is xfce4-terminal installed?)"
       exit 1
     fi
@@ -382,8 +399,8 @@ cmd_align() {   # 0 = left, 50 = centre, 100 = right
 cmd_ontop() {   # optional, needs wmctrl
   command -v wmctrl >/dev/null || die "wmctrl is not installed (sudo apt install wmctrl)"
   local w hex
-  w=$(dd_win) || die "drop-down is not running (run: term-guake toggle)"
-  dd_visible || die "drop-down is hidden (run: term-guake toggle first)"
+  w=$(dd_win) || die "drop-down is not running (run: termdrop toggle)"
+  dd_visible || die "drop-down is hidden (run: termdrop toggle first)"
   hex="0x$(printf '%x' "$w")"
   if xprop -id "$w" _NET_WM_STATE 2>/dev/null | grep -q _NET_WM_STATE_ABOVE
   then wmctrl -i -r "$hex" -b remove,above; echo "always-on-top: off (xfce4-terminal puts it back on top at the next show)"
@@ -404,9 +421,9 @@ cmd_reset() {
 
 cmd_screenshot() {
   local w
-  w=$(dd_win) || die "drop-down is not running (run: term-guake toggle)"
-  dd_visible || die "drop-down is hidden (run: term-guake toggle first)"
-  local out="${1:-$HOME/term-guake-screenshot.png}"
+  w=$(dd_win) || die "drop-down is not running (run: termdrop toggle)"
+  dd_visible || die "drop-down is hidden (run: termdrop toggle first)"
+  local out="${1:-$HOME/termdrop-screenshot.png}"
   if command -v import >/dev/null 2>&1; then
     import -window "$w" "$out" && echo "Saved $out"
   elif command -v scrot >/dev/null 2>&1; then
@@ -416,39 +433,87 @@ cmd_screenshot() {
   else
     die "no screenshot tool found (install imagemagick, scrot, or xwd)"
   fi
+  notify "Screenshot saved: $out"
+}
+
+# Screen recording is a toggle: start if not recording, stop if recording.
+# ffmpeg x11grab captures the drop-down window at its current position;
+# SIGINT lets ffmpeg finalize the mp4 container cleanly.
+rec_pid_file() { echo "$CONF_DIR/recorder.pid"; }
+
+cmd_screenrecord() {
+  local w out pid
+  pid=$(cat "$(rec_pid_file)" 2>/dev/null || true)
+
+  if [[ -n "$pid" ]] && kill -0 "$pid" 2>/dev/null; then
+    kill -INT "$pid" 2>/dev/null
+    for i in $(seq 1 25); do kill -0 "$pid" 2>/dev/null || break; sleep 0.1; done
+    kill -0 "$pid" 2>/dev/null && kill -TERM "$pid" 2>/dev/null
+    rm -f "$(rec_pid_file)"
+    log "screenrecord stopped"
+    notify "Recording stopped"
+    return 0
+  fi
+
+  w=$(dd_win) || die "drop-down is not running (run: termdrop toggle)"
+  dd_visible || die "drop-down is hidden (run: termdrop toggle first)"
+  command -v ffmpeg >/dev/null 2>&1 || die "ffmpeg is not installed (sudo apt install ffmpeg)"
+
+  out="${1:-$HOME/termdrop-screenrecord.mp4}"
+  local RX RY RW RH SW SH
+  eval "$(xdotool getwindowgeometry --shell "$w")"
+  RX=$X; RY=$Y; RW=$WIDTH; RH=$HEIGHT
+  read -r SW SH < <(xdotool getdisplaygeometry 2>/dev/null)
+  SW=${SW:-1920}; SH=${SH:-1080}
+  (( RX < 0 )) && RX=0
+  (( RY < 0 )) && RY=0
+  (( RX + RW > SW )) && RW=$(( SW - RX ))
+  (( RY + RH > SH )) && RH=$(( SH - RY ))
+  (( RW < 2 )) || (( RH < 2 )) && die "capture area too small (${RW}x${RH})"
+
+  setsid ffmpeg -hide_banner -loglevel warning -y \
+    -f x11grab -video_size "${RW}x${RH}" -framerate 30 \
+    -i "${DISPLAY:-:0.0}+${RX},${RY}" -draw_mouse 1 \
+    -c:v libx264 -preset veryfast -crf 23 -pix_fmt yuv420p \
+    "$out" >/dev/null 2>&1 &
+  echo $! > "$(rec_pid_file)"
+  log "screenrecord started: $out"
+  notify "Recording started: $out"
+  echo "Recording the drop-down to $out (run: termdrop screenrecord to stop)"
 }
 
 cmd_doctor() {
   local ok=0 fail=0
 
-  echo "== term-guake doctor =="
-  echo "version: term-guake v2.2"
+  echo "== termdrop doctor =="
+  echo "version: termdrop v$VERSION"
   echo
 
   echo "-- session"
-  if [[ "${XDG_SESSION_TYPE:-}" != "wayland" ]]; then printf '  [OK]   X11 session\n'; ((ok++)); else printf '  [FAIL] Wayland session\n'; ((fail++)); fi
-  if [[ -n "${DISPLAY:-}" ]]; then printf '  [OK]   DISPLAY set\n'; ((ok++)); else printf '  [FAIL] DISPLAY not set\n'; ((fail++)); fi
+  if [[ "${XDG_SESSION_TYPE:-}" != "wayland" ]]; then printf '  [OK]   X11 session\n'; ((++ok)); else printf '  [FAIL] Wayland session\n'; ((++fail)); fi
+  if [[ -n "${DISPLAY:-}" ]]; then printf '  [OK]   DISPLAY set\n'; ((++ok)); else printf '  [FAIL] DISPLAY not set\n'; ((++fail)); fi
   echo
 
   echo "-- dependencies"
-  command -v xfce4-terminal >/dev/null && { printf '  [OK]   xfce4-terminal\n'; ((ok++)); } || { printf '  [FAIL] xfce4-terminal\n'; ((fail++)); }
-  command -v xdotool >/dev/null && { printf '  [OK]   xdotool\n'; ((ok++)); } || { printf '  [FAIL] xdotool\n'; ((fail++)); }
-  command -v xprop >/dev/null && { printf '  [OK]   xprop\n'; ((ok++)); } || { printf '  [FAIL] xprop\n'; ((fail++)); }
-  command -v xwininfo >/dev/null && { printf '  [OK]   xwininfo\n'; ((ok++)); } || { printf '  [FAIL] xwininfo\n'; ((fail++)); }
-  command -v xrandr >/dev/null && { printf '  [OK]   xrandr\n'; ((ok++)); } || { printf '  [FAIL] xrandr\n'; ((fail++)); }
-  command -v xfconf-query >/dev/null && { printf '  [OK]   xfconf-query\n'; ((ok++)); } || { printf '  [FAIL] xfconf-query\n'; ((fail++)); }
-  command -v wmctrl >/dev/null && { printf '  [OK]   wmctrl (optional)\n'; ((ok++)); } || { printf '  [FAIL] wmctrl (optional)\n'; ((fail++)); }
+  command -v xfce4-terminal >/dev/null && { printf '  [OK]   xfce4-terminal\n'; ((++ok)); } || { printf '  [FAIL] xfce4-terminal\n'; ((++fail)); }
+  command -v xdotool >/dev/null && { printf '  [OK]   xdotool\n'; ((++ok)); } || { printf '  [FAIL] xdotool\n'; ((++fail)); }
+  command -v xprop >/dev/null && { printf '  [OK]   xprop\n'; ((++ok)); } || { printf '  [FAIL] xprop\n'; ((++fail)); }
+  command -v xwininfo >/dev/null && { printf '  [OK]   xwininfo\n'; ((++ok)); } || { printf '  [FAIL] xwininfo\n'; ((++fail)); }
+  command -v xrandr >/dev/null && { printf '  [OK]   xrandr\n'; ((++ok)); } || { printf '  [FAIL] xrandr\n'; ((++fail)); }
+  command -v xfconf-query >/dev/null && { printf '  [OK]   xfconf-query\n'; ((++ok)); } || { printf '  [FAIL] xfconf-query\n'; ((++fail)); }
+  command -v wmctrl >/dev/null && { printf '  [OK]   wmctrl (optional)\n'; ((++ok)); } || { printf '  [FAIL] wmctrl (optional)\n'; ((++fail)); }
+  command -v ffmpeg >/dev/null && { printf '  [OK]   ffmpeg (optional, screenrecord)\n'; ((++ok)); } || { printf '  [FAIL] ffmpeg (optional, screenrecord)\n'; ((++fail)); }
   echo
 
   echo "-- compositor"
-  if xfconf-query -c xfwm4 -p /general/use_compositing 2>/dev/null | grep -q true; then printf '  [OK]   compositing on\n'; ((ok++)); else printf '  [FAIL] compositing off\n'; ((fail++)); fi
+  if xfconf-query -c xfwm4 -p /general/use_compositing 2>/dev/null | grep -q true; then printf '  [OK]   compositing on\n'; ((++ok)); else printf '  [FAIL] compositing off\n'; ((++fail)); fi
   echo
 
   echo "-- drop-down"
-  if dd_win >/dev/null 2>&1; then printf '  [OK]   xfce4-terminal running\n'; ((ok++)); else printf '  [FAIL] xfce4-terminal not running\n'; ((fail++)); fi
+  if dd_win >/dev/null 2>&1; then printf '  [OK]   xfce4-terminal running\n'; ((++ok)); else printf '  [FAIL] xfce4-terminal not running\n'; ((++fail)); fi
   if dd_win >/dev/null 2>&1; then
-    if dd_visible; then printf '  [OK]   drop-down viewable\n'; ((ok++)); else printf '  [FAIL] drop-down not viewable\n'; ((fail++)); fi
-    if xprop -id "$(dd_win)" _NET_WM_WINDOW_OPACITY 2>/dev/null | grep -q .; then printf '  [OK]   opacity applied\n'; ((ok++)); else printf '  [FAIL] opacity not applied\n'; ((fail++)); fi
+    if dd_visible; then printf '  [OK]   drop-down viewable\n'; ((++ok)); else printf '  [FAIL] drop-down not viewable\n'; ((++fail)); fi
+    if xprop -id "$(dd_win)" _NET_WM_WINDOW_OPACITY 2>/dev/null | grep -q .; then printf '  [OK]   opacity applied\n'; ((++ok)); else printf '  [FAIL] opacity not applied\n'; ((++fail)); fi
   fi
   echo
 
@@ -456,15 +521,15 @@ cmd_doctor() {
   local bound=0 total=${#KEYS[@]}
   for e in "${KEYS[@]}"; do
     k=${e%%|*}
-    xfconf-query -c xfce4-keyboard-shortcuts -p "/commands/custom/$k" >/dev/null 2>&1 && ((bound++))
+    xfconf-query -c xfce4-keyboard-shortcuts -p "/commands/custom/$k" >/dev/null 2>&1 && ((++bound))
   done
   printf '  shortcuts: %d/%d bound\n' "$bound" "$total"
-  if (( bound < total )); then printf '  [FAIL] some shortcuts not bound (run: term-guake install-keys)\n'; ((fail++)); else printf '  [OK]   all shortcuts bound\n'; ((ok++)); fi
+  if (( bound < total )); then printf '  [FAIL] some shortcuts not bound (run: termdrop install-keys)\n'; ((++fail)); else printf '  [OK]   all shortcuts bound\n'; ((++ok)); fi
   echo
 
   echo "-- config"
-  [[ -f "$STATE" ]] && { printf '  [OK]   state file exists\n'; ((ok++)); } || { printf '  [FAIL] state file missing\n'; ((fail++)); }
-  [[ -w "$CONF_DIR" ]] && { printf '  [OK]   config dir writable\n'; ((ok++)); } || { printf '  [FAIL] config dir not writable\n'; ((fail++)); }
+  [[ -f "$STATE" ]] && { printf '  [OK]   state file exists\n'; ((++ok)); } || { printf '  [FAIL] state file missing\n'; ((++fail)); }
+  [[ -w "$CONF_DIR" ]] && { printf '  [OK]   config dir writable\n'; ((++ok)); } || { printf '  [FAIL] config dir not writable\n'; ((++fail)); }
   echo
 
   printf '== %d passed, %d failed ==\n' "$ok" "$fail"
@@ -494,7 +559,7 @@ cmd_status() {
     printf '  opacity          %s (from _NET_WM_WINDOW_OPACITY)\n' \
       "$(xprop -id "$w" _NET_WM_WINDOW_OPACITY 2>/dev/null | sed 's/.*= //;s/^$/unset/')"
   else
-    echo "  not running (F12 / term-guake toggle starts it)"
+    echo "  not running (F12 / termdrop toggle starts it)"
   fi
   echo "monitor:"
   monitor_geom
@@ -509,13 +574,13 @@ install_keys() {
     if [[ -z "$k" || -z "$c" ]]; then
       echo "SKIP: invalid key entry '$e'"; continue
     fi
-    xfconf-query -c xfce4-keyboard-shortcuts -t string \
-      -p "/commands/custom/$k" -s "$SELF $c" >/dev/null 2>&1
-    rc=$?
+    rc=0
+    xfconf-query -c xfce4-keyboard-shortcuts -n -t string \
+      -p "/commands/custom/$k" -s "$SELF $c" >/dev/null 2>&1 || rc=$?
     if (( rc )); then
       echo "FAILED: $k (rc=$rc)"; log "install-keys: $k failed rc=$rc"
     else
-      echo "bound $k -> term-guake $c"
+      echo "bound $k -> termdrop $c"
     fi
   done
 }
@@ -524,8 +589,8 @@ remove_keys() {
   local e k rc
   for e in "${KEYS[@]}"; do
     k=${e%%|*}
-    xfconf-query -c xfce4-keyboard-shortcuts -r -p "/commands/custom/$k" >/dev/null 2>&1
-    rc=$?
+    rc=0
+    xfconf-query -c xfce4-keyboard-shortcuts -r -p "/commands/custom/$k" >/dev/null 2>&1 || rc=$?
     if (( rc )); then
       echo "FAILED: $k (rc=$rc)"; log "remove-keys: $k failed rc=$rc"
     else
@@ -550,13 +615,14 @@ case "${1:-}" in
   ontop)        cmd_ontop ;;
   reset)        cmd_reset ;;
   status)       cmd_status ;;
-  version)      echo "term-guake v2.2"; exit 0 ;;
+  version)      echo "termdrop v$VERSION"; exit 0 ;;
   reload)       reload_config; echo "Config reloaded" ;;
   doctor)       cmd_doctor ;;
   screenshot)   cmd_screenshot "${2:-}" ;;
+  screenrecord) cmd_screenrecord "${2:-}" ;;
   install-keys) install_keys ;;
   remove-keys)  remove_keys ;;
   -h|--help|help) usage 0 ;;
   "")             usage ;;
-  *)            echo "term-guake: unknown command: $1" >&2; usage ;;
+  *)            echo "termdrop: unknown command: $1" >&2; usage ;;
 esac

@@ -1,4 +1,4 @@
-# Contributing to term-guake
+# Contributing to termdrop
 
 Thank you for your interest in contributing!
 
@@ -29,6 +29,6 @@ Run `make test` before submitting. This checks:
 ## Reporting bugs
 
 Include output of:
-- `term-guake doctor`
-- `term-guake status`
+- `termdrop doctor`
+- `termdrop status`
 - `./diagnose.sh > report.txt 2>&1`
