@@ -128,11 +128,13 @@ reload_config() {
   safe_source "$CONF_FILE"
   return 0
 }
-reload_config
 
 # persisted state (only opacity is not stored anywhere else)
 OPACITY=$DEF_OPACITY; RESTORE_H=""; RESTORE_W=""; RESTORE_ANIM=""
 safe_source "$STATE"
+
+# user config overrides the persisted state (sourced last so it wins)
+reload_config
 
 save() {
   printf 'OPACITY=%s\nRESTORE_H=%s\nRESTORE_W=%s\nRESTORE_ANIM=%s\n' \
@@ -190,7 +192,8 @@ DD_WIN_CACHE_TIME=0
 
 dd_win() {
   # Cache result for 1 second to avoid repeated xdotool/xprop calls
-  local now=$(date +%s)
+  local now
+  now=$(date +%s)
   if [[ -n "$DD_WIN_CACHE" ]] && (( now - DD_WIN_CACHE_TIME < 1 )); then
     echo "$DD_WIN_CACHE"
     return 0

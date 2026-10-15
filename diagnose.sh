@@ -16,6 +16,9 @@ xfce4-terminal --version 2>&1 | head -1
 xfwm4 --version 2>&1 | head -1
 xdotool version 2>&1
 wmctrl -m 2>&1 | head -3
+echo "== capture tools (screenshot/screenrecord)"
+command -v import >/dev/null && echo "  import (imagemagick) OK" || echo "  import missing (screenshot needs it)"
+command -v ffmpeg >/dev/null && echo "  ffmpeg OK" || echo "  ffmpeg missing (screenrecord needs it)"
 echo "== compositor (must be on for opacity)"
 xfconf-query -c xfwm4 -p /general/use_compositing 2>&1
 echo "== workarea / monitors"

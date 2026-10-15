@@ -20,7 +20,10 @@ All notable changes to termdrop are documented in this file.
 - The screenrecord shortcut used a 3-modifier combo (`Super+Shift+Alt+Print`) that XFCE does not recognize; changed to `Super+Shift+Print`
 
 ### Fixed
+- Config file was sourced before the state file, so it could never override `OPACITY`; it is now sourced last so it wins
 - `doctor` exited early with code 1: `((ok++))` under `set -e` fails when the counter is 0; pre-increment (`((++ok))`) fixes it
+- `dd_win` cached `local now=$(date)` which masks `date`'s exit code (shellcheck SC2155); declared separately
+- `diagnose.sh` now also reports whether the capture tools (import, ffmpeg) are installed
 
 ## [v2.2] - 2026-10-13
 
