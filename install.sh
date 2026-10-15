@@ -48,6 +48,9 @@ if [ -f "$HOME/.tmux.conf" ] && grep -q '# >>> term-guake >>>' "$HOME/.tmux.conf
   sed -i 's/# >>> term-guake >>>/# >>> termdrop >>>/; s/# <<< term-guake <<</# <<< termdrop <<</' "$HOME/.tmux.conf"
 fi
 
+# remove old autostart entry from the previous name
+rm -f "$HOME/.config/autostart/term-guake.desktop"
+
 # remove old binary if present
 rm -f "$BIN/term-guake"
 

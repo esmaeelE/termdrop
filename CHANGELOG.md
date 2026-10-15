@@ -24,6 +24,8 @@ All notable changes to termdrop are documented in this file.
 - `doctor` exited early with code 1: `((ok++))` under `set -e` fails when the counter is 0; pre-increment (`((++ok))`) fixes it
 - `dd_win` cached `local now=$(date)` which masks `date`'s exit code (shellcheck SC2155); declared separately
 - `diagnose.sh` now also reports whether the capture tools (import, ffmpeg) are installed
+- `install.sh` now removes the old `term-guake.desktop` autostart entry on upgrade
+- `doctor`: replaced the `A && B || C` idiom (shellcheck SC2015) with proper if-then-else in all 10 places; shellcheck now reports zero findings at all severities
 
 ## [v2.2] - 2026-10-13
 
