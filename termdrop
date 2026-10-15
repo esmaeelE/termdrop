@@ -498,14 +498,14 @@ cmd_doctor() {
   echo
 
   echo "-- dependencies"
-  command -v xfce4-terminal >/dev/null && { printf '  [OK]   xfce4-terminal\n'; ((++ok)); } || { printf '  [FAIL] xfce4-terminal\n'; ((++fail)); }
-  command -v xdotool >/dev/null && { printf '  [OK]   xdotool\n'; ((++ok)); } || { printf '  [FAIL] xdotool\n'; ((++fail)); }
-  command -v xprop >/dev/null && { printf '  [OK]   xprop\n'; ((++ok)); } || { printf '  [FAIL] xprop\n'; ((++fail)); }
-  command -v xwininfo >/dev/null && { printf '  [OK]   xwininfo\n'; ((++ok)); } || { printf '  [FAIL] xwininfo\n'; ((++fail)); }
-  command -v xrandr >/dev/null && { printf '  [OK]   xrandr\n'; ((++ok)); } || { printf '  [FAIL] xrandr\n'; ((++fail)); }
-  command -v xfconf-query >/dev/null && { printf '  [OK]   xfconf-query\n'; ((++ok)); } || { printf '  [FAIL] xfconf-query\n'; ((++fail)); }
-  command -v wmctrl >/dev/null && { printf '  [OK]   wmctrl (optional)\n'; ((++ok)); } || { printf '  [FAIL] wmctrl (optional)\n'; ((++fail)); }
-  command -v ffmpeg >/dev/null && { printf '  [OK]   ffmpeg (optional, screenrecord)\n'; ((++ok)); } || { printf '  [FAIL] ffmpeg (optional, screenrecord)\n'; ((++fail)); }
+  if command -v xfce4-terminal >/dev/null; then printf '  [OK]   xfce4-terminal\n'; ((++ok)); else printf '  [FAIL] xfce4-terminal\n'; ((++fail)); fi
+  if command -v xdotool >/dev/null; then printf '  [OK]   xdotool\n'; ((++ok)); else printf '  [FAIL] xdotool\n'; ((++fail)); fi
+  if command -v xprop >/dev/null; then printf '  [OK]   xprop\n'; ((++ok)); else printf '  [FAIL] xprop\n'; ((++fail)); fi
+  if command -v xwininfo >/dev/null; then printf '  [OK]   xwininfo\n'; ((++ok)); else printf '  [FAIL] xwininfo\n'; ((++fail)); fi
+  if command -v xrandr >/dev/null; then printf '  [OK]   xrandr\n'; ((++ok)); else printf '  [FAIL] xrandr\n'; ((++fail)); fi
+  if command -v xfconf-query >/dev/null; then printf '  [OK]   xfconf-query\n'; ((++ok)); else printf '  [FAIL] xfconf-query\n'; ((++fail)); fi
+  if command -v wmctrl >/dev/null; then printf '  [OK]   wmctrl (optional)\n'; ((++ok)); else printf '  [FAIL] wmctrl (optional)\n'; ((++fail)); fi
+  if command -v ffmpeg >/dev/null; then printf '  [OK]   ffmpeg (optional, screenrecord)\n'; ((++ok)); else printf '  [FAIL] ffmpeg (optional, screenrecord)\n'; ((++fail)); fi
   echo
 
   echo "-- compositor"
@@ -531,8 +531,8 @@ cmd_doctor() {
   echo
 
   echo "-- config"
-  [[ -f "$STATE" ]] && { printf '  [OK]   state file exists\n'; ((++ok)); } || { printf '  [FAIL] state file missing\n'; ((++fail)); }
-  [[ -w "$CONF_DIR" ]] && { printf '  [OK]   config dir writable\n'; ((++ok)); } || { printf '  [FAIL] config dir not writable\n'; ((++fail)); }
+  if [[ -f "$STATE" ]]; then printf '  [OK]   state file exists\n'; ((++ok)); else printf '  [FAIL] state file missing\n'; ((++fail)); fi
+  if [[ -w "$CONF_DIR" ]]; then printf '  [OK]   config dir writable\n'; ((++ok)); else printf '  [FAIL] config dir not writable\n'; ((++fail)); fi
   echo
 
   printf '== %d passed, %d failed ==\n' "$ok" "$fail"
