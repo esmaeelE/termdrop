@@ -87,8 +87,12 @@ if (( WANT_TMUX )); then
   if grep -q '# >>> termdrop >>>' "$CONF"; then
     echo "tmux config already installed"
   else
-    { echo '# >>> termdrop >>>'; cat "$DIR/tmux-guake.conf"; echo '# <<< termdrop <<<'; } >> "$CONF"
-    echo "Appended Guake-style config to $CONF"
+    if [ -f "$DIR/termdrop-tmux.conf" ]; then
+      { echo '# >>> termdrop >>>'; cat "$DIR/termdrop-tmux.conf"; echo '# <<< termdrop <<<'; } >> "$CONF"
+      echo "Appended Guake-style config to $CONF"
+    else
+      echo "WARNING: $DIR/termdrop-tmux.conf not found; skipping tmux config" >&2
+    fi
   fi
   echo "To start tmux automatically in the drop-down: Terminal > Preferences > General >"
   echo "  'Run a custom command instead of my shell' = tmux new-session -A -s guake"

@@ -11,7 +11,13 @@ CONF_FILE="${XDG_CONFIG_HOME:-$HOME/.config}/termdrop/config"
 echo "== session"
 echo "XDG_SESSION_TYPE=$XDG_SESSION_TYPE  DESKTOP=$XDG_CURRENT_DESKTOP  DISPLAY=$DISPLAY"
 echo "== versions"
-echo "termdrop: $(termdrop version 2>/dev/null || echo 'not installed')"
+# prefer the local script over whatever termdrop happens to be on $PATH
+LOCAL_TD="$(dirname "$0")/termdrop"
+if [ -x "$LOCAL_TD" ]; then
+  echo "termdrop: $( "$LOCAL_TD" version 2>/dev/null || echo 'local script present but errored' )"
+else
+  echo "termdrop: $(termdrop version 2>/dev/null || echo 'not installed')"
+fi
 xfce4-terminal --version 2>&1 | head -1
 xfwm4 --version 2>&1 | head -1
 xdotool version 2>&1

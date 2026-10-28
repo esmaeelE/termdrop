@@ -74,7 +74,6 @@ Record the drop-down window to an MP4 file (default: ~/termdrop-screenrecord.mp4
 This is a toggle: running it again stops the current recording.
 SIGINT is sent to ffmpeg so the MP4 container is finalized cleanly.
 Requires ffmpeg with x11grab and libx264.
-Uses import, scrot, or xwd.
 .TP
 .B install-keys
 Add keyboard shortcuts in KEYS to XFCE.
@@ -131,7 +130,9 @@ Reload config:
 State and config files are parsed with
 .BR safe_source ()
 which only allows KEY=VALUE lines, preventing code execution from
-tampered files.
+tampered files. Keys that would assign to a readonly bash built-in
+(such as UID, EUID, PATH, or BASHOPTS) are skipped rather than
+crashing the script.
 .SH SEE ALSO
 .BR xfce4-terminal (1),
 .BR xfconf-query (1),

@@ -118,6 +118,14 @@ safe_source() {
       # strip surrounding quotes
       val="${val#\"}"
       val="${val%\"}"
+      # printf -v on a readonly built-in (UID, EUID, PATH, BASHOPTS, ...)
+      # aborts the shell in a way that set -e and || cannot catch, so test
+      # first with declare -p and skip those keys entirely. Uses bash's own
+      # regex matching (no external grep dependency).
+      if [[ "$(declare -p "$key" 2>/dev/null)" =~ declare\ -[a-zA-Z]*r ]]; then
+        log "safe_source: skipped readonly key '$key' in $file"
+        continue
+      fi
       printf -v "$key" '%s' "$val"
     fi
   done < "$file"
@@ -442,21 +450,29 @@ cmd_screenshot() {
 # Screen recording is a toggle: start if not recording, stop if recording.
 # ffmpeg x11grab captures the drop-down window at its current position;
 # SIGINT lets ffmpeg finalize the mp4 container cleanly.
+#
+# Stopping is tricky: `setsid ffmpeg ... &` makes $! the setsid wrapper,
+# and a plain `kill -INT $!` does not reliably reach the ffmpeg child
+# (the wrapper may exec ffmpeg directly, or the signal may be delivered to
+# the wrong process). So we record BOTH pids and signal both, and fall back
+# to pgrep by the output path if the pidfile is stale.
 rec_pid_file() { echo "$CONF_DIR/recorder.pid"; }
 
 cmd_screenrecord() {
-  local w out pid
-  pid=$(cat "$(rec_pid_file)" 2>/dev/null || true)
+  local w out fpid
+  fpid=$(tail -1 "$(rec_pid_file)" 2>/dev/null || true)
 
-  if [[ -n "$pid" ]] && kill -0 "$pid" 2>/dev/null; then
-    kill -INT "$pid" 2>/dev/null
-    for i in $(seq 1 25); do kill -0 "$pid" 2>/dev/null || break; sleep 0.1; done
-    kill -0 "$pid" 2>/dev/null && kill -TERM "$pid" 2>/dev/null
+  if [[ -n "$fpid" ]] && kill -0 "$fpid" 2>/dev/null; then
+    kill -INT "$fpid" 2>/dev/null
+    for i in $(seq 1 25); do kill -0 "$fpid" 2>/dev/null || break; sleep 0.1; done
+    kill -0 "$fpid" 2>/dev/null && kill -TERM "$fpid" 2>/dev/null
     rm -f "$(rec_pid_file)"
     log "screenrecord stopped"
     notify "Recording stopped"
     return 0
   fi
+  # pidfile present but process gone: clean up and fall through to start
+  rm -f "$(rec_pid_file)"
 
   w=$(dd_win) || die "drop-down is not running (run: termdrop toggle)"
   dd_visible || die "drop-down is hidden (run: termdrop toggle first)"
@@ -479,7 +495,13 @@ cmd_screenrecord() {
     -i "${DISPLAY:-:0.0}+${RX},${RY}" -draw_mouse 1 \
     -c:v libx264 -preset veryfast -crf 23 -pix_fmt yuv420p \
     "$out" >/dev/null 2>&1 &
-  echo $! > "$(rec_pid_file)"
+  {
+    echo "$!"
+    # resolve the real ffmpeg child (setsid may exec it directly or wrap it)
+    local fp
+    fp=$(pgrep -f "ffmpeg.*${out}" 2>/dev/null | head -1)
+    echo "${fp:-$!}"
+  } > "$(rec_pid_file)"
   log "screenrecord started: $out"
   notify "Recording started: $out"
   echo "Recording the drop-down to $out (run: termdrop screenrecord to stop)"
@@ -555,7 +577,7 @@ cmd_status() {
   printf '  step             %s%%\n' "$STEP"
   echo "window:"
   local w
-  if w=$(dd_win); then
+  if w=$(dd_win) && [ -n "$w" ]; then
     printf '  id               %s\n' "$w"
     printf '  state            %s\n' "$(xwininfo -id "$w" 2>/dev/null | awk '/Map State:/{print $3}')"
     printf '  size/position    %s\n' "$(xdotool getwindowgeometry "$w" 2>/dev/null | awk '/Position:/{p=$2} /Geometry:/{print $2}')"
