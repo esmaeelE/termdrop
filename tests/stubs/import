@@ -1,0 +1,12 @@
+#!/bin/bash
+# stub ImageMagick `import` for the headless test suite (tests/run.sh)
+# Creates the target file so screenshot tests can assert on it.
+out=""
+while [ $# -gt 0 ]; do
+  case "$1" in
+    -window) shift 2 ;;
+    *) out=$1; shift ;;
+  esac
+done
+[ -n "$out" ] || exit 1
+printf 'P6 1 1 255 stub-image' > "$out"

@@ -1,0 +1,51 @@
+#!/bin/bash
+# stub xfconf-query for the headless test suite (tests/run.sh)
+# Records set/remove operations, serves canned property values.
+state=${STUB_STATE:?STUB_STATE not set}
+printf '%s\n' "$*" >> "$state/xfconf.log"
+
+channel=""; prop=""; sval=""; rmv=0; list=0
+while [ $# -gt 0 ]; do
+  case "$1" in
+    -c) channel=$2; shift 2 ;;
+    -p) prop=$2; shift 2 ;;
+    -n|-v) shift ;;
+    -t) shift 2 ;;
+    -s) sval=$2; shift 2 ;;
+    -r) rmv=1; shift ;;
+    -l|-lv) list=1; shift ;;
+    *) shift ;;
+  esac
+done
+
+if (( list )); then
+  [ -n "${STUB_LV_FAIL:-}" ] && exit 1
+  if [ -f "$state/shortcuts" ]; then
+    cat "$state/shortcuts"
+  else
+    printf '/commands/custom/F12\t%s toggle\n' "${STUB_SELF:-/stub/termdrop}"
+    printf '/commands/custom/<Super>p\t/usr/bin/unrelated\n'
+    printf '/commands/custom/<Super>m\t/usr/bin/mixer\n'
+  fi
+  exit 0
+fi
+if (( rmv )); then
+  printf '%s\n' "$prop" >> "$state/removed"
+  exit 0
+fi
+if [ -n "$sval" ]; then
+  printf '%s=%s\n' "$prop" "$sval" >> "$state/set"
+  exit 0
+fi
+
+# property get
+case "$channel/$prop" in
+  xfce4-terminal//dropdown-height)          echo 50 ;;
+  xfce4-terminal//dropdown-width)           echo 100 ;;
+  xfce4-terminal//dropdown-position)        echo 50 ;;
+  xfce4-terminal//dropdown-position-vertical) echo 0 ;;
+  xfce4-terminal//dropdown-animation-time)  echo 200 ;;
+  xfwm4//general/use_compositing)           echo true ;;
+  xfce4-keyboard-shortcuts/*)               exit 0 ;;  # doctor: bound
+  *) exit 1 ;;
+esac

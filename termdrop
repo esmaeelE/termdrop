@@ -184,7 +184,11 @@ save() {
     "$OPACITY" "$RESTORE_H" "$RESTORE_W" "$RESTORE_ANIM" > "$STATE"
 }
 
-# cleanup on exit
+# cleanup on exit. Unlinking is part of the design: the background
+# xfce4-terminal child inherits fd 200 and keeps the flock on the old
+# inode alive, so the next run must start from a fresh file. (There is a
+# small unlink race between concurrent exits; worst case is a double
+# toggle, which is what the lock exists to prevent in the first place.)
 trap 'rm -f "$CONF_DIR/lock"' EXIT
 
 usage() {
@@ -486,18 +490,27 @@ cmd_screenshot() {
 # ffmpeg x11grab captures the drop-down window at its current position;
 # SIGINT lets ffmpeg finalize the mp4 container cleanly.
 #
-# Stopping is tricky: `setsid ffmpeg ... &` makes $! the setsid wrapper,
-# and a plain `kill -INT $!` does not reliably reach the ffmpeg child
-# (the wrapper may exec ffmpeg directly, or the signal may be delivered to
-# the wrong process). So we record BOTH pids and signal both, and fall back
-# to pgrep by the output path if the pidfile is stale.
+# The pidfile must hold ffmpeg's OWN pid: `setsid ffmpeg ... &` gives $!
+# the setsid wrapper (which may exec or fork, making $! stale at once),
+# and a pgrep right after spawn races ffmpeg's exec. So the child writes
+# its pid and then execs ffmpeg, and before signalling we verify that
+# /proc/<pid>/cmdline still says ffmpeg - a stale pidfile whose pid was
+# recycled must never SIGINT an unrelated process.
 rec_pid_file() { echo "$CONF_DIR/recorder.pid"; }
 
+# recorder_alive <pid> - true when the pid is live AND still our ffmpeg
+recorder_alive() {
+  kill -0 "$1" 2>/dev/null || return 1
+  # /proc is Linux-specific; without it, keep the plain kill -0 behaviour
+  [ -r "/proc/$1/cmdline" ] || return 0
+  grep -aq ffmpeg "/proc/$1/cmdline" 2>/dev/null
+}
+
 cmd_screenrecord() {
-  local w out fpid
+  local w out fpid i
   fpid=$(tail -1 "$(rec_pid_file)" 2>/dev/null || true)
 
-  if [[ -n "$fpid" ]] && kill -0 "$fpid" 2>/dev/null; then
+  if [[ -n "$fpid" ]] && recorder_alive "$fpid"; then
     kill -INT "$fpid" 2>/dev/null
     for i in $(seq 1 25); do kill -0 "$fpid" 2>/dev/null || break; sleep 0.1; done
     kill -0 "$fpid" 2>/dev/null && kill -TERM "$fpid" 2>/dev/null
@@ -525,18 +538,22 @@ cmd_screenrecord() {
   (( RY + RH > SH )) && RH=$(( SH - RY ))
   (( RW < 2 )) || (( RH < 2 )) && die "capture area too small (${RW}x${RH})"
 
-  setsid ffmpeg -hide_banner -loglevel warning -y \
-    -f x11grab -video_size "${RW}x${RH}" -framerate 30 \
-    -i "${DISPLAY:-:0.0}+${RX},${RY}" -draw_mouse 1 \
-    -c:v libx264 -preset veryfast -crf 23 -pix_fmt yuv420p \
-    "$out" >/dev/null 2>&1 &
-  {
-    echo "$!"
-    # resolve the real ffmpeg child (setsid may exec it directly or wrap it)
-    local fp
-    fp=$(pgrep -f "ffmpeg.*${out}" 2>/dev/null | head -1)
-    echo "${fp:-$!}"
-  } > "$(rec_pid_file)"
+  # the child writes its own pid and then execs ffmpeg: exactly one pid,
+  # no pgrep race after spawn, no setsid-wrapper ambiguity.
+  # the single-quoted script must be expanded by the CHILD bash, not here
+  # shellcheck disable=SC2016
+  setsid bash -c '
+    echo "$$" > "$0" || exit 1
+    exec ffmpeg -hide_banner -loglevel warning -y \
+      -f x11grab -video_size "$1" -framerate 30 \
+      -i "$2" -draw_mouse 1 \
+      -c:v libx264 -preset veryfast -crf 23 -pix_fmt yuv420p "$3"
+  ' "$(rec_pid_file)" "${RW}x${RH}" "${DISPLAY:-:0.0}+${RX},${RY}" "$out" >/dev/null 2>&1 &
+  for i in 1 2 3 4 5 6 7 8 9 10; do
+    [ -s "$(rec_pid_file)" ] && break
+    sleep 0.1
+  done
+  [ -s "$(rec_pid_file)" ] || log "screenrecord: pidfile not written (ffmpeg failed to start?)"
   log "screenrecord started: $out"
   notify "Recording started: $out"
   echo "Recording the drop-down to $out (run: termdrop screenrecord to stop)"

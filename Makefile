@@ -18,11 +18,18 @@ clean:
 	rm -f $(CONFIG)/lock $(CONFIG)/log $(CONFIG)/log.1
 
 test:
-	@echo "Running basic tests..."
-	@bash -n termdrop && echo "syntax OK"
+	@echo "Running syntax checks..."
+	@bash -n termdrop && echo "termdrop syntax OK"
 	@bash -n install.sh && echo "install.sh syntax OK"
 	@bash -n uninstall.sh && echo "uninstall.sh syntax OK"
 	@bash -n diagnose.sh && echo "diagnose.sh syntax OK"
+	@bash -n tests/run.sh && echo "tests/run.sh syntax OK"
+	@if command -v shellcheck >/dev/null 2>&1; then \
+		shellcheck -S style termdrop install.sh uninstall.sh diagnose.sh \
+			tests/run.sh tests/stubs/* && echo "shellcheck OK"; \
+	else \
+		echo "shellcheck not installed - skipped (sudo apt install shellcheck)"; \
+	fi
+	@./tests/run.sh
 	@./termdrop version
-	@./termdrop doctor >/dev/null 2>&1 && echo "doctor OK" || echo "doctor reports issues (expected on fresh system)"
 	@echo "All tests passed"

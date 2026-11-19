@@ -24,7 +24,10 @@ Thank you for your interest in contributing!
 
 Run `make test` before submitting. This checks:
 - Shell syntax of all scripts
-- Basic functionality
+- shellcheck (style level) on all scripts and test stubs
+- The headless test suite (`tests/run.sh`): real commands run against
+  stubbed `xdotool`/`xprop`/`xwininfo`/`xrandr`/`xfconf-query`/`ffmpeg`
+  tools, so no X session or XFCE desktop is needed
 
 ## Reporting bugs
 

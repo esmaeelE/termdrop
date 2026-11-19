@@ -1,0 +1,13 @@
+#!/bin/bash
+# stub xdotool for the headless test suite (tests/run.sh)
+case "$1" in
+  search)              echo "${STUB_WIN:-4242}" ;;
+  getmouselocation)    printf 'X=%s\nY=%s\nSCREEN=0\n' "${STUB_MOUSE_X:-100}" "${STUB_MOUSE_Y:-100}" ;;
+  getdisplaygeometry)  echo "1920 1080" ;;
+  getwindowgeometry)   printf 'X=%s\nY=%s\nWIDTH=1920\nHEIGHT=540\nWINDOW=%s\n' \
+                         "${STUB_WIN_X:-0}" "${STUB_WIN_Y:-0}" "${STUB_WIN:-4242}" ;;
+  getactivewindow)     echo "${STUB_WIN:-4242}" ;;
+  windowactivate|windowsize|windowmove) exit 0 ;;
+  version)             echo "xdotool 3.0 (stub)" ;;
+  *)                   exit 0 ;;
+esac

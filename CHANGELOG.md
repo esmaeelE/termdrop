@@ -25,6 +25,12 @@ All notable changes to termdrop are documented in this file.
 - Dead `PREFIX`/`BINDIR` variables removed from the Makefile
 - CHANGELOG v2.3: removed the duplicated `### Fixed` header; capture-shortcut text now matches the actual `Super+Shift+Print` binding
 
+### Changed
+- **Headless test suite** — `make test` now runs shellcheck (style) plus `tests/run.sh`, which stubs `xdotool`/`xprop`/`xwininfo`/`xrandr`/`xfconf-query`/`xfce4-terminal`/`ffmpeg`/`import`/`notify-send` and asserts ~50 behaviours without an X session
+- **`screenrecord` pidfile now holds ffmpeg's own pid** — the child writes it and then execs ffmpeg, removing the racy post-spawn `pgrep` and the setsid-wrapper ambiguity (`$!` could be stale the moment it was written)
+- **`screenrecord` stop verifies `/proc/<pid>/cmdline` still says `ffmpeg`** before sending SIGINT, so a stale pidfile whose PID was recycled can no longer signal an unrelated process
+- Lock file: documented why unlink-on-exit is part of the design (the terminal child inherits the flock fd)
+
 ## [v2.3] - 2026-10-13
 
 ### Changed
