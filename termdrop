@@ -43,6 +43,8 @@
 #   version               print version
 #   reload                reload config (re-applies opacity while visible)
 #   doctor                check compositor, dependencies, shortcuts
+#   screenshot [file]      capture drop-down window (needs imagemagick or scrot)
+#   screenrecord [file]    record the drop-down window (needs ffmpeg, toggle)
 #   install-keys | remove-keys   add/remove the keyboard shortcuts in KEYS
 #
 # Notes:
