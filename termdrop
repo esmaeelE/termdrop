@@ -311,7 +311,9 @@ monitor_geom() {
       MX=$x; MY=$y; MW=$w; MH=$h; return 0
     fi
   done < <(xrandr --listmonitors 2>/dev/null | tail -n +2)
-  read -r MW MH < <(xdotool getdisplaygeometry 2>/dev/null)
+  # fallback: no monitor matched (or xrandr missing) - keep the zeroed
+  # geometry rather than letting a failed read abort under set -e
+  read -r MW MH < <(xdotool getdisplaygeometry 2>/dev/null) || true
 }
 
 # change_pct <prop> <up|down|set> <value> <lo> <hi> <fallback-when-missing>
@@ -528,9 +530,11 @@ cmd_screenrecord() {
 
   out="${1:-$HOME/termdrop-screenrecord.mp4}"
   local RX RY RW RH SW SH
-  eval "$(xdotool getwindowgeometry --shell "$w")"
-  RX=$X; RY=$Y; RW=$WIDTH; RH=$HEIGHT
-  read -r SW SH < <(xdotool getdisplaygeometry 2>/dev/null)
+  eval "$(xdotool getwindowgeometry --shell "$w" 2>/dev/null)"
+  # defaults in case the window vanished between calls: the size check
+  # below then dies with a clear message instead of set -u aborting
+  RX=${X:-0}; RY=${Y:-0}; RW=${WIDTH:-0}; RH=${HEIGHT:-0}
+  read -r SW SH < <(xdotool getdisplaygeometry 2>/dev/null) || true
   SW=${SW:-1920}; SH=${SH:-1080}
   (( RX < 0 )) && RX=0
   (( RY < 0 )) && RY=0
