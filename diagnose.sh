@@ -9,7 +9,8 @@ LOG="${XDG_CONFIG_HOME:-$HOME/.config}/termdrop/log"
 CONF_FILE="${XDG_CONFIG_HOME:-$HOME/.config}/termdrop/config"
 
 echo "== session"
-echo "XDG_SESSION_TYPE=$XDG_SESSION_TYPE  DESKTOP=$XDG_CURRENT_DESKTOP  DISPLAY=$DISPLAY"
+# ${VAR:-} guards: this script runs in broken sessions where these may be unset
+echo "XDG_SESSION_TYPE=${XDG_SESSION_TYPE:-}  DESKTOP=${XDG_CURRENT_DESKTOP:-}  DISPLAY=${DISPLAY:-}"
 echo "== versions"
 # prefer the local script over whatever termdrop happens to be on $PATH
 LOCAL_TD="$(dirname "$0")/termdrop"

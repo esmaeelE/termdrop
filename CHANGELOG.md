@@ -2,6 +2,16 @@
 
 All notable changes to termdrop are documented in this file.
 
+## [v2.4] - 2026-11-19
+
+### Fixed
+- `log()` returned 1 whenever the log file was 64 KB or smaller (the common case), so any bare `log ...` statement aborted the script under `set -e`. This silently killed `install-keys`/`remove-keys` mid-loop when a binding failed (reintroducing the v2.3 "made failures non-fatal" fix), aborted `safe_source` when skipping a readonly key, and turned `apply_opacity`'s "compositor is off" path into a hard exit
+- `log()`/`die()` were defined *after* the first `safe_source()` call, so logging a skipped key died with `log: command not found`
+- `diagnose.sh` aborted under `set -u` when `XDG_SESSION_TYPE` / `XDG_CURRENT_DESKTOP` / `DISPLAY` were unset — exactly the broken sessions it exists to diagnose
+- `safe_source` now rejects non-numeric values for numeric settings (a hand-edited `OPACITY=abc` used to pass through and silently clamp opacity to the low bound, with stderr noise)
+- `screenshot`: the `xwd` fallback now also requires `convert`; the `scrot -u` fallback activates the drop-down first so it captures the drop-down rather than whatever had focus
+- `termdrop --version` / `-V` now work (bash completion already offered `--version`)
+
 ## [v2.3] - 2026-10-13
 
 ### Changed
