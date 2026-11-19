@@ -128,11 +128,15 @@ Reload config:
 .B termdrop reload
 .SH SECURITY
 State and config files are parsed with
-.BR safe_source ()
-which only allows KEY=VALUE lines, preventing code execution from
-tampered files. Keys that would assign to a readonly bash built-in
-(such as UID, EUID, PATH, or BASHOPTS) are skipped rather than
-crashing the script.
+.BR safe_source ():
+only KEY=VALUE lines are accepted, and only the setting names termdrop
+actually uses (STEP, DEF_HEIGHT, DEF_WIDTH, DEF_OPACITY, WAIT_TIMEOUT,
+OPACITY, RESTORE_H, RESTORE_W, RESTORE_ANIM) are applied. Any other key
+(PATH, LD_PRELOAD, IFS, KEYS, ...) is ignored and logged, so a tampered
+file cannot redirect commands or inject code. Numeric settings must be
+digits, and readonly bash built-ins (UID, EUID, ...) are skipped as a
+second line of defence. KEYS is an array and can only be edited in the
+script itself, not in the config file.
 .SH SEE ALSO
 .BR xfce4-terminal (1),
 .BR xfconf-query (1),

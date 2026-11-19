@@ -73,12 +73,21 @@ own entry to `KEYS` if you want one.
 ## Configuration
 
 Edit the variables at the top of `termdrop` (STEP, DEF_HEIGHT, DEF_WIDTH,
-DEF_OPACITY, WAIT_TIMEOUT, KEYS). You can also create `~/.config/termdrop/config`
-to override them without modifying the script:
+DEF_OPACITY, WAIT_TIMEOUT, and KEYS). KEYS is a bash array, so it can only
+be edited in the script itself (then run `termdrop remove-keys` +
+`termdrop install-keys` to rebind).
+
+For everything else you can create `~/.config/termdrop/config` to override
+them without modifying the script:
 
     STEP=10
     DEF_HEIGHT=60
     WAIT_TIMEOUT=100
+
+The config file is parsed with an allowlist: only the numeric settings
+listed above are applied (values must be digits). Anything else - other
+variable names, `KEYS`, code - is ignored and logged to
+`~/.config/termdrop/log`.
 
 ## Bash completion
 

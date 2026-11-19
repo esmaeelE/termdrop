@@ -129,9 +129,19 @@ safe_source() {
       # strip surrounding quotes
       val="${val#\"}"
       val="${val%\"}"
-      # printf -v on a readonly built-in (UID, EUID, PATH, BASHOPTS, ...)
-      # aborts the shell in a way that set -e and || cannot catch, so test
-      # first with declare -p and skip those keys entirely. Uses bash's own
+      # allowlist: only termdrop's own settings may come from a file.
+      # Accepting arbitrary names would let a tampered file assign PATH,
+      # LD_PRELOAD or IFS and hijack the next external command - which
+      # would defeat the point of parsing the file "safely".
+      case "$key" in
+        STEP|DEF_HEIGHT|DEF_WIDTH|DEF_OPACITY|WAIT_TIMEOUT|OPACITY|RESTORE_H|RESTORE_W|RESTORE_ANIM) ;;
+        *)
+          log "safe_source: skipped non-whitelisted key '$key' in $file"
+          continue ;;
+      esac
+      # second line of defence: printf -v on a readonly built-in (UID,
+      # EUID, BASHOPTS, ...) aborts the shell in a way that set -e and
+      # || cannot catch, so test first with declare -p. Uses bash's own
       # regex matching (no external grep dependency).
       if [[ "$(declare -p "$key" 2>/dev/null)" =~ declare\ -[a-zA-Z]*r ]]; then
         log "safe_source: skipped readonly key '$key' in $file"
