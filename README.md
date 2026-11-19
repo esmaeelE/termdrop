@@ -9,11 +9,12 @@ compositor (Settings > Window Manager Tweaks > Compositor).
 
 ## Install
 
-    tar xzf termdrop-pkg.tar.gz && cd termdrop-pkg
+    git clone https://github.com/esmaeelE/termdrop.git && cd termdrop
     ./install.sh --tmux
 
 Options: `--tmux` (add tmux config), `--no-keys` (skip shortcuts),
-`--no-autostart` (skip login autostart), `--systemd` (use systemd user service).
+`--no-autostart` (skip login autostart), `--systemd` (use systemd user
+service instead of the XFCE autostart entry).
 Uninstall with `./uninstall.sh`.
 
 ## One-time terminal settings
@@ -65,7 +66,7 @@ own entry to `KEYS` if you want one.
     termdrop status       show settings + live window info
     termdrop version      print version
     termdrop doctor       check compositor, dependencies, shortcuts
-    termdrop reload       reload config from ~/.config/termdrop/config
+    termdrop reload       reload config + re-apply opacity while visible
     termdrop screenshot   capture drop-down window (needs import/scrot/xwd)
     termdrop screenrecord record the drop-down window to MP4 (needs ffmpeg, toggle)
     termdrop install-keys / remove-keys
@@ -129,6 +130,17 @@ and subcommands:
 - `set -euo pipefail` catches undefined variables and silent pipeline failures.
 - State and config files are parsed with `safe_source()` which only allows
   `KEY=VALUE` lines, preventing code execution from tampered files.
+
+## New in v2.4
+
+- **Security** — config/state files are parsed with an allowlist: only termdrop's own settings are applied; `PATH`, `LD_PRELOAD`, `IFS` and friends from a tampered file are ignored and logged
+- **`log()` no longer aborts the script** — it returned failure for every log file under 64 KB, which killed `install-keys`/`remove-keys` mid-loop when a binding failed, and killed `safe_source` when skipping a bad key
+- **`diagnose.sh` works in broken sessions** — no longer aborts when `XDG_SESSION_TYPE`/`DISPLAY` are unset (`set -u`)
+- **`DEF_OPACITY` in the config file is honored on first run** (was only applied by `reset`)
+- **`remove-keys` scans** for every shortcut pointing at termdrop, so edited/older `KEYS` entries are not left orphaned
+- **`doctor`** reports missing optional tools (wmctrl, ffmpeg) as `SKIP`, not `FAIL`
+- **`screenshot`** activates the drop-down before `scrot -u`; the `xwd` fallback now checks for `convert` too
+- `--version` / `-V` accepted; `reload` re-applies opacity while visible; `install.sh --systemd` no longer leaves a duplicate XFCE autostart entry
 
 ## New in v2.3
 

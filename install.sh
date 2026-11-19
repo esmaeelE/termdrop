@@ -64,10 +64,16 @@ case ":$PATH:" in *":$BIN:"*) ;; *) echo "Note: $BIN is not in your PATH (log ou
 if (( USE_SYSTEMD )); then
   mkdir -p "$HOME/.config/systemd/user"
   cp "$DIR/termdrop.service" "$HOME/.config/systemd/user/termdrop.service"
-  systemctl --user daemon-reload
-  systemctl --user enable termdrop.service
-  echo "systemd user service installed and enabled"
-  AUTO=0  # skip XFCE autostart if systemd is used
+  if systemctl --user daemon-reload && systemctl --user enable termdrop.service; then
+    echo "systemd user service installed and enabled"
+  else
+    # do not abort: keys/completion/man installation must still run
+    echo "WARNING: could not enable termdrop.service (no user session?)." >&2
+    echo "         Enable it later with: systemctl --user enable termdrop" >&2
+  fi
+  # exactly one autostart method: drop any XFCE entry from an earlier install
+  rm -f "$HOME/.config/autostart/termdrop.desktop"
+  AUTO=0
 fi
 if (( AUTO )); then
   mkdir -p "$HOME/.config/autostart"

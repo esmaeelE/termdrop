@@ -12,6 +12,19 @@ All notable changes to termdrop are documented in this file.
 - `screenshot`: the `xwd` fallback now also requires `convert`; the `scrot -u` fallback activates the drop-down first so it captures the drop-down rather than whatever had focus
 - `termdrop --version` / `-V` now work (bash completion already offered `--version`)
 
+### Changed
+- `remove-keys` now scans `xfce4-keyboard-shortcuts` for every binding whose command references termdrop (falling back to the KEYS list if the scan cannot run), so editing `KEYS` no longer leaves orphaned bindings behind
+- `reload` re-reads config, re-derives the defaults, and re-applies opacity while the drop-down is visible (it used to do nothing but print a message)
+- `doctor`: missing optional tools (wmctrl, ffmpeg) are reported as `[SKIP]` and no longer fail the exit code
+- `install.sh --systemd`: a failing `systemctl --user` now warns instead of aborting the rest of the install, and any XFCE autostart entry is removed so exactly one autostart method is active
+
+### Fixed
+- Config-file `DEF_OPACITY` now applies on first run: `OPACITY` was seeded from the script default *before* the config file was read, so only `reset` ever saw it
+- `apply_opacity` failures (compositor off, window gone) are logged instead of exiting 1 from `show`/`toggle`/`opacity`/`reset`
+- README install instructions referenced a `termdrop-pkg.tar.gz` that nothing builds; now a `git clone` line
+- Dead `PREFIX`/`BINDIR` variables removed from the Makefile
+- CHANGELOG v2.3: removed the duplicated `### Fixed` header; capture-shortcut text now matches the actual `Super+Shift+Print` binding
+
 ## [v2.3] - 2026-10-13
 
 ### Changed
@@ -19,7 +32,7 @@ All notable changes to termdrop are documented in this file.
 - Existing installs migrate automatically: `~/.config/term-guake` is moved to `~/.config/termdrop` on first run; `install.sh` also renames the tmux.conf marker and removes the old binary
 - Version is now a single `VERSION` variable in the script
 - **`screenrecord` command** — record the drop-down window to MP4 with ffmpeg x11grab + libx264 (toggle: run again to stop, SIGINT for clean finalize); `screenshot` now pops a notification too
-- **Capture shortcuts** — Super+Alt+Print screenshots, Super+Shift+Alt+Print toggles recording
+- **Capture shortcuts** — Super+Alt+Print screenshots, Super+Shift+Print toggles recording
 
 ### Fixed
 - `install_keys` could not create new bindings: the `-n` flag had been dropped, so keys not already present (e.g. the new capture keys) failed — and under `set -e` the script died silently. Added `-n` and made failures non-fatal (`|| rc=$?`)
@@ -28,8 +41,6 @@ All notable changes to termdrop are documented in this file.
 - `screenrecord` could fail when the drop-down extends past the screen edge (e.g. fullscreen); the capture area is now clamped to the screen size
 - Typo in the screenshot shortcut: the command was `creenshot`, missing the leading `s`
 - The screenrecord shortcut used a 3-modifier combo (`Super+Shift+Alt+Print`) that XFCE does not recognize; changed to `Super+Shift+Print`
-
-### Fixed
 - Config file was sourced before the state file, so it could never override `OPACITY`; it is now sourced last so it wins
 - `doctor` exited early with code 1: `((ok++))` under `set -e` fails when the counter is 0; pre-increment (`((++ok))`) fixes it
 - `dd_win` cached `local now=$(date)` which masks `date`'s exit code (shellcheck SC2155); declared separately

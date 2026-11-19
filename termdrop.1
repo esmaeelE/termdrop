@@ -1,4 +1,4 @@
-.TH TERMDROP 1 "2026" "termdrop v2.3" "User Commands"
+.TH TERMDROP 1 "2026" "termdrop v2.4" "User Commands"
 .SH NAME
 termdrop \- Guake-style drop-down terminal control for XFCE
 .SH SYNOPSIS
@@ -60,14 +60,15 @@ Print settings and live window info.
 Print version string.
 .TP
 .B reload
-Reload config from ~/.config/termdrop/config.
+Reload config from ~/.config/termdrop/config and re-apply opacity while
+the drop-down is visible.
 .TP
 .B doctor
 Run built-in diagnostics (checks compositor, dependencies, session type).
 .TP
 .B screenshot [file]
 Capture drop-down window to file (default: ~/termdrop-screenshot.png).
-Uses ImageMagick import, falling back to scrot or xwd.
+Uses ImageMagick import, falling back to scrot or xwd+convert.
 
 .B screenrecord [file]
 Record the drop-down window to an MP4 file (default: ~/termdrop-screenrecord.mp4).

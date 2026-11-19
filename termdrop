@@ -41,7 +41,7 @@
 #   reset                 default size/opacity/alignment
 #   status                print settings and live window info
 #   version               print version
-#   reload                reload config from ~/.config/termdrop/config
+#   reload                reload config (re-applies opacity while visible)
 #   doctor                check compositor, dependencies, shortcuts
 #   install-keys | remove-keys   add/remove the keyboard shortcuts in KEYS
 #
@@ -167,12 +167,17 @@ reload_config() {
   return 0
 }
 
-# persisted state (only opacity is not stored anywhere else)
-OPACITY=$DEF_OPACITY; RESTORE_H=""; RESTORE_W=""; RESTORE_ANIM=""
-safe_source "$STATE"
-
-# user config overrides the persisted state (sourced last so it wins)
-reload_config
+# effective settings: persisted state first, then the config file
+# (sourced last so it wins), then the defaults. OPACITY starts empty so a
+# config-file DEF_OPACITY applies when no state file exists yet - it must
+# not be seeded from the script default before the config is read.
+load_settings() {
+  OPACITY=""; RESTORE_H=""; RESTORE_W=""; RESTORE_ANIM=""
+  safe_source "$STATE"
+  reload_config
+  [[ "$OPACITY" =~ ^[0-9]+$ ]] || OPACITY=$DEF_OPACITY
+}
+load_settings
 
 save() {
   printf 'OPACITY=%s\nRESTORE_H=%s\nRESTORE_W=%s\nRESTORE_ANIM=%s\n' \
@@ -200,8 +205,9 @@ Usage: termdrop <command> [args]
   status                print settings and live window info
   version               print version
   reload                reload config from ~/.config/termdrop/config
+                        (re-applies opacity while the drop-down is visible)
   doctor                check compositor, dependencies, shortcuts
-  screenshot [file]      capture drop-down window (needs import/scrot/xwd)
+  screenshot [file]      capture drop-down window (needs imagemagick or scrot)
   screenrecord [file]    record the drop-down window (needs ffmpeg, toggle)
   install-keys | remove-keys   add/remove the keyboard shortcuts in KEYS
 EOF
@@ -329,7 +335,7 @@ change_opacity() {
   esac
   OPACITY=$(clamp "$cur" 20 100)
   save
-  if dd_visible; then apply_opacity; fi
+  if dd_visible; then apply_opacity || true; fi   # failure is logged, not fatal
   return 0
 }
 
@@ -350,7 +356,7 @@ cmd_toggle() {
       log "toggle: window never appeared (is xfce4-terminal installed?)"
       exit 1
     fi
-    apply_opacity
+    apply_opacity || true   # show succeeded; opacity failure is only logged
   fi
 }
 
@@ -360,7 +366,7 @@ cmd_show() {
     toggle_native
     wait_visible || { log "show: window never appeared"; exit 1; }
   fi
-  apply_opacity
+  apply_opacity || true
 }
 
 cmd_hide() {
@@ -377,7 +383,7 @@ cmd_init() {   # start hidden, for the login autostart entry
   if [ -z "$(dd_win)" ]; then   # not running yet: start it, then hide it
     toggle_native
     wait_visible || { log "init: window never appeared"; return 1; }
-    apply_opacity
+    apply_opacity || true
     sleep 0.3
     toggle_native
   fi
@@ -451,7 +457,7 @@ cmd_reset() {
   set_prop /dropdown-position-vertical 0
   set_prop /dropdown-animation-time 200
   save
-  if dd_visible; then apply_opacity; fi
+  if dd_visible; then apply_opacity || true; fi
   return 0
 }
 
@@ -555,8 +561,8 @@ cmd_doctor() {
   if command -v xwininfo >/dev/null; then printf '  [OK]   xwininfo\n'; ((++ok)); else printf '  [FAIL] xwininfo\n'; ((++fail)); fi
   if command -v xrandr >/dev/null; then printf '  [OK]   xrandr\n'; ((++ok)); else printf '  [FAIL] xrandr\n'; ((++fail)); fi
   if command -v xfconf-query >/dev/null; then printf '  [OK]   xfconf-query\n'; ((++ok)); else printf '  [FAIL] xfconf-query\n'; ((++fail)); fi
-  if command -v wmctrl >/dev/null; then printf '  [OK]   wmctrl (optional)\n'; ((++ok)); else printf '  [FAIL] wmctrl (optional)\n'; ((++fail)); fi
-  if command -v ffmpeg >/dev/null; then printf '  [OK]   ffmpeg (optional, screenrecord)\n'; ((++ok)); else printf '  [FAIL] ffmpeg (optional, screenrecord)\n'; ((++fail)); fi
+  if command -v wmctrl >/dev/null; then printf '  [OK]   wmctrl\n'; ((++ok)); else printf '  [SKIP] wmctrl (optional: only the ontop command needs it)\n'; fi
+  if command -v ffmpeg >/dev/null; then printf '  [OK]   ffmpeg\n'; ((++ok)); else printf '  [SKIP] ffmpeg (optional: only the screenrecord command needs it)\n'; fi
   echo
 
   echo "-- compositor"
@@ -640,7 +646,24 @@ install_keys() {
 }
 
 remove_keys() {
-  local e k rc
+  local e k rc found=0
+  # scan first: remove every custom shortcut whose command references
+  # termdrop, so bindings left behind by an older/edited KEYS are not
+  # orphaned (README workflow: edit KEYS, remove-keys, install-keys)
+  while read -r k; do
+    [ -n "$k" ] || continue
+    found=1
+    rc=0
+    xfconf-query -c xfce4-keyboard-shortcuts -r -p "$k" >/dev/null 2>&1 || rc=$?
+    if (( rc )); then
+      echo "FAILED: $k (rc=$rc)"; log "remove-keys: $k failed rc=$rc"
+    else
+      echo "removed $k"
+    fi
+  done < <(xfconf-query -c xfce4-keyboard-shortcuts -lv 2>/dev/null |
+           awk '$2 ~ /termdrop/ { print $1 }')
+  if (( found )); then return 0; fi
+  # fallback: scan unavailable (no xfconf) - use the current KEYS list
   for e in "${KEYS[@]}"; do
     k=${e%%|*}
     rc=0
@@ -670,7 +693,9 @@ case "${1:-}" in
   reset)        cmd_reset ;;
   status)       cmd_status ;;
   version|--version|-V) echo "termdrop v$VERSION"; exit 0 ;;
-  reload)       reload_config; echo "Config reloaded" ;;
+  reload)       load_settings
+                if dd_visible; then apply_opacity || true; fi
+                echo "Config reloaded (opacity re-applied while visible)" ;;
   doctor)       cmd_doctor ;;
   screenshot)   cmd_screenshot "${2:-}" ;;
   screenrecord) cmd_screenrecord "${2:-}" ;;

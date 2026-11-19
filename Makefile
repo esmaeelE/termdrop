@@ -1,5 +1,3 @@
-PREFIX ?= $(HOME)
-BINDIR = $(PREFIX)/.local/bin
 AUTOSTART = $(HOME)/.config/autostart
 CONFIG = $(HOME)/.config/termdrop
 
