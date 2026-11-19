@@ -12,23 +12,34 @@ compositor (Settings > Window Manager Tweaks > Compositor).
     git clone https://github.com/esmaeelE/termdrop.git && cd termdrop
     ./install.sh --tmux
 
-Options: `--tmux` (add tmux config), `--no-keys` (skip shortcuts),
-`--no-autostart` (skip login autostart), `--systemd` (use systemd user
-service instead of the XFCE autostart entry).
-Uninstall with `./uninstall.sh`.
+Options:
 
-## One-time terminal settings
+| Flag | Effect |
+|---|---|
+| `--tmux` | append the Guake-style tmux config to `~/.tmux.conf` |
+| `--no-keys` | do not register the global shortcuts |
+| `--no-autostart` | do not create the login autostart entry |
+| `--systemd` | start via a systemd user service instead of XFCE autostart |
 
-Terminal > Preferences > Drop-down:
-- untick "Keep window open when it loses focus" to hide on click-away
-- set the drop-down size/position you like (termdrop changes the same
-  settings, so its shortcuts will override them)
+The installer puts `termdrop` in `~/.local/bin`, registers the shortcuts,
+installs bash completion and the man page, and migrates an older
+`term-guake` install automatically. Uninstall with `./uninstall.sh`.
+
+## First run
+
+Press **F12** (or run `termdrop toggle`). Then, once:
+
+1. **Terminal > Preferences > Drop-down:**
+   - untick "Keep window open when it loses focus" to hide on click-away
+   - set the size/position you like - termdrop writes the same settings,
+     so its shortcuts will override them
+2. Run `termdrop doctor` to verify dependencies, compositor and shortcuts.
 
 Optional, for tmux inside the drop-down: Preferences > General >
 "Run a custom command instead of my shell": `tmux new-session -A -s guake`
 (this applies to every xfce4-terminal window, not just the drop-down).
 
-## Global shortcuts (edit KEYS at top of termdrop, then remove-keys + install-keys)
+## Global shortcuts
 
 | Key | Action |
 |---|---|
@@ -46,37 +57,44 @@ Both capture commands save to `~/termdrop-screenshot.png` and
 `~/termdrop-screenrecord.mp4` by default, pop a notification, and accept an
 output path as their first argument.
 
+To rebind: edit `KEYS` at the top of the `termdrop` script, then run
+`termdrop remove-keys` followed by `termdrop install-keys`. `remove-keys`
+scans `xfconf-query -c xfce4-keyboard-shortcuts -lv` and removes every
+shortcut whose command points at termdrop, so bindings from an older `KEYS`
+are not left behind.
+
 `align left|center|right` and `width set 60` have no default key; add your
 own entry to `KEYS` if you want one.
 
 ## Commands
 
-    termdrop toggle       show/hide (F12)
-    termdrop show         show (start if needed, re-apply opacity)
-    termdrop hide         hide if visible
-    termdrop init         start hidden (used by autostart)
-    termdrop fullscreen   toggle full-screen (no animation, covers panel)
-    termdrop opacity up|down|set N
-    termdrop height up|down|set N
-    termdrop width  up|down|set N
+    termdrop toggle         show/hide (F12)
+    termdrop show           show (start if needed, re-apply opacity)
+    termdrop hide           hide if visible
+    termdrop init           start hidden (used by autostart)
+    termdrop fullscreen     toggle full-screen (no animation, covers panel)
+    termdrop opacity up|down|set N      N = 20..100
+    termdrop height up|down|set N       N = 10..100 (% of screen height)
+    termdrop width  up|down|set N       N = 20..100 (% of screen width)
     termdrop edge top|bottom|toggle
     termdrop align left|center|right
-    termdrop ontop        toggle always-on-top (needs wmctrl)
-    termdrop reset        restore defaults
-    termdrop status       show settings + live window info
-    termdrop version      print version
-    termdrop doctor       check compositor, dependencies, shortcuts
-    termdrop reload       reload config + re-apply opacity while visible
-    termdrop screenshot   capture drop-down window (needs import/scrot/xwd)
-    termdrop screenrecord record the drop-down window to MP4 (needs ffmpeg, toggle)
+    termdrop ontop          toggle always-on-top (needs wmctrl)
+    termdrop reset          restore defaults
+    termdrop status         show settings + live window info
+    termdrop version        print version (--version, -V also work)
+    termdrop reload         reload config + re-apply opacity while visible
+    termdrop doctor         check compositor, dependencies, shortcuts
+    termdrop screenshot [file]     capture drop-down (imagemagick or scrot)
+    termdrop screenrecord [file]   record drop-down to MP4 (ffmpeg, toggle)
     termdrop install-keys / remove-keys
+
+`man termdrop` documents everything in detail.
 
 ## Configuration
 
 Edit the variables at the top of `termdrop` (STEP, DEF_HEIGHT, DEF_WIDTH,
 DEF_OPACITY, WAIT_TIMEOUT, and KEYS). KEYS is a bash array, so it can only
-be edited in the script itself (then run `termdrop remove-keys` +
-`termdrop install-keys` to rebind).
+be edited in the script itself (then rebind as described above).
 
 For everything else you can create `~/.config/termdrop/config` to override
 them without modifying the script:
@@ -85,28 +103,31 @@ them without modifying the script:
     DEF_HEIGHT=60
     WAIT_TIMEOUT=100
 
-The config file is parsed with an allowlist: only the numeric settings
-listed above are applied (values must be digits). Anything else - other
-variable names, `KEYS`, code - is ignored and logged to
-`~/.config/termdrop/log`.
+The config file is parsed with an allowlist: only termdrop's own settings
+are applied (values must be digits). Anything else - other variable
+names, `KEYS`, code - is ignored and logged to `~/.config/termdrop/log`.
+
+Files used at runtime (all under `~/.config/termdrop/`):
+
+| File | Purpose |
+|---|---|
+| `config` | optional overrides (see above) |
+| `state` | persisted opacity and fullscreen-restore values |
+| `log` | failures - keyboard shortcuts have nowhere to print errors |
+| `lock` | prevents concurrent instances (double-press F12) |
+| `recorder.pid` | running `screenrecord` toggle state |
 
 ## Bash completion
 
-Copy `termdrop-completion.bash` to `~/.local/share/bash-completion/completions/termdrop`
-(or source it from `~/.bashrc`) to enable tab-completion for all commands
-and subcommands:
+`install.sh` copies `termdrop-completion.bash` to
+`~/.local/share/bash-completion/completions/termdrop` (or source it from
+`~/.bashrc`):
 
     $ termdrop <Tab>
     toggle  show  hide  init  fullscreen  opacity  height  width  edge  align  ontop  reset  status  version  reload  doctor  screenshot  screenrecord  install-keys  remove-keys
 
     $ termdrop edge <Tab>
     top  bottom  toggle
-
-    $ termdrop align <Tab>
-    left  center  right
-
-    $ termdrop opacity <Tab>
-    up  down  set
 
 ## How it works (and why it is reliable)
 
@@ -128,53 +149,9 @@ and subcommands:
   drop-down inherently respects the work area.
 - A lock file (`flock`) prevents concurrent instances (e.g. double-press F12).
 - `set -euo pipefail` catches undefined variables and silent pipeline failures.
-- State and config files are parsed with `safe_source()` which only allows
-  `KEY=VALUE` lines, preventing code execution from tampered files.
-
-## New in v2.4
-
-- **Security** — config/state files are parsed with an allowlist: only termdrop's own settings are applied; `PATH`, `LD_PRELOAD`, `IFS` and friends from a tampered file are ignored and logged
-- **`log()` no longer aborts the script** — it returned failure for every log file under 64 KB, which killed `install-keys`/`remove-keys` mid-loop when a binding failed, and killed `safe_source` when skipping a bad key
-- **`diagnose.sh` works in broken sessions** — no longer aborts when `XDG_SESSION_TYPE`/`DISPLAY` are unset (`set -u`)
-- **`DEF_OPACITY` in the config file is honored on first run** (was only applied by `reset`)
-- **`remove-keys` scans** for every shortcut pointing at termdrop, so edited/older `KEYS` entries are not left orphaned
-- **`doctor`** reports missing optional tools (wmctrl, ffmpeg) as `SKIP`, not `FAIL`
-- **`screenshot`** activates the drop-down before `scrot -u`; the `xwd` fallback now checks for `convert` too
-- `--version` / `-V` accepted; `reload` re-applies opacity while visible; `install.sh --systemd` no longer leaves a duplicate XFCE autostart entry
-
-## New in v2.3
-
-- **Renamed to `termdrop`** — the command, config dir, and all files are now `termdrop` instead of `term-guake`
-- **Migration** — existing installs are migrated automatically: `~/.config/term-guake` becomes `~/.config/termdrop`, and the tmux.conf marker is renamed
-- **Fixed `doctor` crash** — `((ok++))` under `set -e` returned failure when the counter was 0; now uses `((++ok))`
-
-## New in v2.2
-
-- **Bug fixes** — removed duplicate `fullscreen)` case, removed unused `fullscreen_height()` and `XFCE_TERM_PROPS`
-- **Security** — `safe_source()` prevents code execution from state/config files
-- **Signal handling** — `trap` cleans up lock file on exit
-- **Key validation** — `install_keys` validates key format before binding
-- **`remove_keys` verification** — reports success/failure per key
-- **`cmd_doctor` without `eval`** — uses direct `if` statements instead of `eval`
-- **README fixes** — updated bash completion path, added `reload`/`doctor` to examples
-- **Makefile** — `make install`/`make uninstall` now call the scripts
-- **`.gitignore`** — ignores `*.tar.gz`, `report.txt`, etc.
-- **`CONTRIBUTING.md`** — guidelines for contributors
-
-## New in v2.1
-
-- **`show` / `hide` commands** — show without toggling, hide without toggling
-- **`version` command** — print installed version
-- **`doctor` command** — built-in diagnostics (compositor, dependencies, shortcuts)
-- **Config file** — `~/.config/termdrop/config` for overrides without editing the script
-- **`WAIT_TIMEOUT`** — configurable timeout for window appearance (default 5s)
-- **Compositor check** — `apply_opacity` detects if compositor is off and logs a helpful message
-- **Bash completion** — tab-completion for all commands and subcommands
-- **Man page** — `man termdrop` for full documentation
-- **systemd user service** — alternative to XFCE autostart (`./install.sh --systemd`)
-- **Makefile** — `make test` for syntax checking, `make clean` for cleanup
-- **Improved error handling** — `set -euo pipefail` in all scripts, `clamp` guards against invalid input
-- **Fixed bugs** — `cmd_edge`/`cmd_align` now save state, `install_keys` refreshes stale bindings, `cmd_toggle` caches window lookup
+- State and config files are parsed with `safe_source()`: an allowlist of
+  termdrop's own settings, so a tampered file cannot inject code or
+  redirect commands (`PATH`, `LD_PRELOAD`, ... are ignored and logged).
 
 ## Inside xfce4-terminal (native, no tmux)
 
@@ -229,3 +206,13 @@ you want splits.
   DROP-DOWN to see the live values.
 - Run `termdrop doctor` for built-in diagnostics.
 - F12 is global and no longer reaches other apps; change it in `KEYS`.
+
+## Development
+
+    make test
+
+runs syntax checks, shellcheck, and the headless test suite in
+`tests/run.sh` - real commands executed against stubbed
+`xdotool`/`xfconf-query`/`ffmpeg` tools, so no X session or XFCE desktop
+is needed. See `CONTRIBUTING.md`. Release history lives in
+`CHANGELOG.md`; this project is GPL-3.0-or-later.
