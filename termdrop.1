@@ -57,7 +57,7 @@ Restore default size, opacity, and alignment.
 Print settings and live window info.
 .TP
 .B version
-Print version string.
+Print version string (also accepted: --version, -V).
 .TP
 .B reload
 Reload config from ~/.config/termdrop/config and re-apply opacity while
@@ -91,7 +91,8 @@ Persisted state (opacity, fullscreen restore values).
 .TP
 .I ~/.config/termdrop/config
 Optional user config overrides (STEP, DEF_HEIGHT, DEF_WIDTH, DEF_OPACITY,
-WAIT_TIMEOUT, KEYS).
+WAIT_TIMEOUT, OPACITY, RESTORE_*). KEYS is an array and cannot be set
+here - edit it in the script.
 .TP
 .I ~/.config/termdrop/log
 Error log (keyboard shortcuts fail silently, so check this first).
@@ -99,15 +100,15 @@ Error log (keyboard shortcuts fail silently, so check this first).
 .I ~/.config/termdrop/lock
 Lock file (prevents concurrent instances).
 .TP
+.I ~/.config/termdrop/recorder.pid
+PID of the running screenrecord toggle (written by screenrecord).
+.TP
 .I ~/.config/autostart/termdrop.desktop
 Autostart entry (created by install.sh).
 .SH ENVIRONMENT
 .TP
 .B XDG_CONFIG_HOME
 Base directory for config files (default: ~/.config).
-.TP
-.B WAIT_TIMEOUT
-Iterations for wait_visible (0.1s each, default: 50 = 5s).
 .SH EXAMPLES
 .TP
 Show/hide the drop-down:
