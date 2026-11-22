@@ -1,0 +1,10 @@
+#!/bin/bash
+# stub systemctl for the install/uninstall tests (tests/run-install.sh).
+# STUB_SYSTEMCTL_FAIL=1 makes it fail like a session with no user bus.
+state=${STUB_STATE:?STUB_STATE not set}
+printf '%s\n' "$*" >> "$state/systemctl.log"
+if [ -n "${STUB_SYSTEMCTL_FAIL:-}" ]; then
+  echo "Failed to connect to bus: no user session" >&2
+  exit 1
+fi
+exit 0

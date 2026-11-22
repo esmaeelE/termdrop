@@ -24,12 +24,14 @@ test:
 	@bash -n uninstall.sh && echo "uninstall.sh syntax OK"
 	@bash -n diagnose.sh && echo "diagnose.sh syntax OK"
 	@bash -n tests/run.sh && echo "tests/run.sh syntax OK"
+	@bash -n tests/run-install.sh && echo "tests/run-install.sh syntax OK"
 	@if command -v shellcheck >/dev/null 2>&1; then \
 		shellcheck -S style termdrop install.sh uninstall.sh diagnose.sh \
-			tests/run.sh tests/stubs/* && echo "shellcheck OK"; \
+			tests/run.sh tests/run-install.sh tests/stubs/* && echo "shellcheck OK"; \
 	else \
 		echo "shellcheck not installed - skipped (sudo apt install shellcheck)"; \
 	fi
 	@./tests/run.sh
+	@./tests/run-install.sh
 	@./termdrop version
 	@echo "All tests passed"

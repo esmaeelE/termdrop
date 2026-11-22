@@ -11,22 +11,21 @@ All notable changes to termdrop are documented in this file.
 - `safe_source` now rejects non-numeric values for numeric settings (a hand-edited `OPACITY=abc` used to pass through and silently clamp opacity to the low bound, with stderr noise)
 - `screenshot`: the `xwd` fallback now also requires `convert`; the `scrot -u` fallback activates the drop-down first so it captures the drop-down rather than whatever had focus
 - `termdrop --version` / `-V` now work (bash completion already offered `--version`)
+- Config-file `DEF_OPACITY` now applies on first run: `OPACITY` was seeded from the script default *before* the config file was read, so only `reset` ever saw it
+- `apply_opacity` failures (compositor off, window gone) are logged instead of exiting 1 from `show`/`toggle`/`opacity`/`reset`
+- `monitor_geom`'s `xdotool getdisplaygeometry` fallback now tolerates an empty read: `read` returns 1 on empty input, which aborted `status` and `fullscreen` under `set -e`
+- `screenrecord`: window geometry now defaults to 0 if `xdotool getwindowgeometry` returns nothing - a drop-down vanishing between calls used to abort the command under `set -u`; the size check now reports "capture area too small" instead
+- README install instructions referenced a `termdrop-pkg.tar.gz` that nothing builds; now a `git clone` line
+- Dead `PREFIX`/`BINDIR` variables removed from the Makefile
+- CHANGELOG v2.3: removed the duplicated `### Fixed` header; capture-shortcut text now matches the actual `Super+Shift+Print` binding
+- The script's header usage block now lists `screenshot`/`screenrecord`, matching `usage()`, the man page and bash completion
 
 ### Changed
 - `remove-keys` now scans `xfce4-keyboard-shortcuts` for every binding whose command references termdrop (falling back to the KEYS list if the scan cannot run), so editing `KEYS` no longer leaves orphaned bindings behind
 - `reload` re-reads config, re-derives the defaults, and re-applies opacity while the drop-down is visible (it used to do nothing but print a message)
 - `doctor`: missing optional tools (wmctrl, ffmpeg) are reported as `[SKIP]` and no longer fail the exit code
 - `install.sh --systemd`: a failing `systemctl --user` now warns instead of aborting the rest of the install, and any XFCE autostart entry is removed so exactly one autostart method is active
-
-### Fixed
-- Config-file `DEF_OPACITY` now applies on first run: `OPACITY` was seeded from the script default *before* the config file was read, so only `reset` ever saw it
-- `apply_opacity` failures (compositor off, window gone) are logged instead of exiting 1 from `show`/`toggle`/`opacity`/`reset`
-- README install instructions referenced a `termdrop-pkg.tar.gz` that nothing builds; now a `git clone` line
-- Dead `PREFIX`/`BINDIR` variables removed from the Makefile
-- CHANGELOG v2.3: removed the duplicated `### Fixed` header; capture-shortcut text now matches the actual `Super+Shift+Print` binding
-
-### Changed
-- **Headless test suite** — `make test` now runs shellcheck (style) plus `tests/run.sh`, which stubs `xdotool`/`xprop`/`xwininfo`/`xrandr`/`xfconf-query`/`xfce4-terminal`/`ffmpeg`/`import`/`notify-send` and asserts ~50 behaviours without an X session
+- **Headless test suites** - `make test` now runs shellcheck (style) plus two suites: `tests/run.sh` (~50 assertions on termdrop's own commands) and `tests/run-install.sh` (~80 assertions on `install.sh`/`uninstall.sh`: every flag, idempotent re-runs, the term-guake migration, the Wayland warning and a full uninstall). Both drive real commands against stubbed `xdotool`/`xprop`/`xwininfo`/`xrandr`/`xfconf-query`/`xfce4-terminal`/`ffmpeg`/`import`/`notify-send`/`sudo`/`systemctl` tools with a temp `$HOME`, so no X session, XFCE desktop, package manager or user session is needed
 - **`screenrecord` pidfile now holds ffmpeg's own pid** — the child writes it and then execs ffmpeg, removing the racy post-spawn `pgrep` and the setsid-wrapper ambiguity (`$!` could be stale the moment it was written)
 - **`screenrecord` stop verifies `/proc/<pid>/cmdline` still says `ffmpeg`** before sending SIGINT, so a stale pidfile whose PID was recycled can no longer signal an unrelated process
 - Lock file: documented why unlink-on-exit is part of the design (the terminal child inherits the flock fd)

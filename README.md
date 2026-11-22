@@ -211,8 +211,14 @@ you want splits.
 
     make test
 
-runs syntax checks, shellcheck, and the headless test suite in
-`tests/run.sh` - real commands executed against stubbed
-`xdotool`/`xfconf-query`/`ffmpeg` tools, so no X session or XFCE desktop
-is needed. See `CONTRIBUTING.md`. Release history lives in
-`CHANGELOG.md`; this project is GPL-3.0-or-later.
+runs syntax checks, shellcheck, and two headless test suites - real
+commands executed against stubbed tools, so no X session, XFCE desktop or
+package manager access is needed:
+
+- `tests/run.sh` - termdrop's own commands (stubbed
+  `xdotool`/`xfconf-query`/`ffmpeg`/...)
+- `tests/run-install.sh` - `install.sh`/`uninstall.sh` against a temp
+  `$HOME` with stubbed `sudo`/`systemctl`
+
+See `CONTRIBUTING.md`. Release history lives in `CHANGELOG.md`; this
+project is GPL-3.0-or-later.

@@ -25,9 +25,18 @@ Thank you for your interest in contributing!
 Run `make test` before submitting. This checks:
 - Shell syntax of all scripts
 - shellcheck (style level) on all scripts and test stubs
-- The headless test suite (`tests/run.sh`): real commands run against
-  stubbed `xdotool`/`xprop`/`xwininfo`/`xrandr`/`xfconf-query`/`ffmpeg`
-  tools, so no X session or XFCE desktop is needed
+- The headless test suites - no X session, XFCE desktop, package manager
+  or user session is needed:
+  - `tests/run.sh` (~50 assertions): termdrop's own commands run against
+    stubbed `xdotool`/`xprop`/`xwininfo`/`xrandr`/`xfconf-query`/`ffmpeg`
+    and friends
+  - `tests/run-install.sh` (~80 assertions): `install.sh`/`uninstall.sh`
+    run with `$HOME` pointed at a temp dir and stubbed `sudo`/`systemctl`,
+    covering every flag, the term-guake migration and full cleanup
+
+Tests must not touch your real home directory or configuration: point
+`$HOME`/`$XDG_CONFIG_HOME` at a temp dir (see `tests/run-install.sh`) and
+put stubs first on `$PATH` (see `tests/stubs/`).
 
 ## Reporting bugs
 

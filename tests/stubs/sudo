@@ -1,0 +1,7 @@
+#!/bin/bash
+# stub sudo for the install tests (tests/run-install.sh):
+# records the invocation so tests can assert the apt branch ran,
+# and guarantees the real package manager is never executed.
+state=${STUB_STATE:?STUB_STATE not set}
+printf '%s\n' "$*" >> "$state/sudo.log"
+exit 0
