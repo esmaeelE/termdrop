@@ -2,7 +2,7 @@
 
 All notable changes to termdrop are documented in this file.
 
-## [v2.4] - 2026-11-19
+## [v2.4] - 2026-11-22
 
 ### Fixed
 - `log()` returned 1 whenever the log file was 64 KB or smaller (the common case), so any bare `log ...` statement aborted the script under `set -e`. This silently killed `install-keys`/`remove-keys` mid-loop when a binding failed (reintroducing the v2.3 "made failures non-fatal" fix), aborted `safe_source` when skipping a readonly key, and turned `apply_opacity`'s "compositor is off" path into a hard exit
