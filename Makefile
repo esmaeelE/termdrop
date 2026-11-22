@@ -33,5 +33,5 @@ test:
 	fi
 	@./tests/run.sh
 	@./tests/run-install.sh
-	@./termdrop version
+	@tmp=$$(mktemp -d); XDG_CONFIG_HOME=$$tmp ./termdrop version; rc=$$?; rm -rf "$$tmp"; exit $$rc
 	@echo "All tests passed"
