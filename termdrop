@@ -473,7 +473,7 @@ cmd_screenshot() {
   local w
   w=$(dd_win) || die "drop-down is not running (run: termdrop toggle)"
   dd_visible || die "drop-down is hidden (run: termdrop toggle first)"
-  local out="${1:-$HOME/termdrop-screenshot.png}"
+  local out="${1:-${XDG_PICTURES_DIR:-$HOME}/termdrop-screenshot.png}"
   if command -v import >/dev/null 2>&1; then
     import -window "$w" "$out" && echo "Saved $out"
   elif command -v scrot >/dev/null 2>&1; then
@@ -530,7 +530,7 @@ cmd_screenrecord() {
   dd_visible || die "drop-down is hidden (run: termdrop toggle first)"
   command -v ffmpeg >/dev/null 2>&1 || die "ffmpeg is not installed (sudo apt install ffmpeg)"
 
-  out="${1:-$HOME/termdrop-screenrecord.mp4}"
+  out="${1:-${XDG_VIDEOS_DIR:-$HOME}/termdrop-screenrecord.mp4}"
   local RX RY RW RH SW SH
   eval "$(xdotool getwindowgeometry --shell "$w" 2>/dev/null)"
   # defaults in case the window vanished between calls: the size check
@@ -593,10 +593,20 @@ cmd_doctor() {
   echo
 
   echo "-- drop-down"
-  if dd_win >/dev/null 2>&1; then printf '  [OK]   xfce4-terminal running\n'; ((++ok)); else printf '  [FAIL] xfce4-terminal not running\n'; ((++fail)); fi
   if dd_win >/dev/null 2>&1; then
-    if dd_visible; then printf '  [OK]   drop-down viewable\n'; ((++ok)); else printf '  [FAIL] drop-down not viewable\n'; ((++fail)); fi
-    if xprop -id "$(dd_win)" _NET_WM_WINDOW_OPACITY 2>/dev/null | grep -q .; then printf '  [OK]   opacity applied\n'; ((++ok)); else printf '  [FAIL] opacity not applied\n'; ((++fail)); fi
+    printf '  [OK]   xfce4-terminal running\n'; ((++ok))
+    if dd_visible; then
+      printf '  [OK]   drop-down viewable\n'; ((++ok))
+      if xprop -id "$(dd_win)" _NET_WM_WINDOW_OPACITY 2>/dev/null | grep -q .; then
+        printf '  [OK]   opacity applied\n'; ((++ok))
+      else
+        printf '  [FAIL] opacity not applied\n'; ((++fail))
+      fi
+    else
+      printf '  [INFO] drop-down hidden (normal when idle)\n'
+    fi
+  else
+    printf '  [INFO] xfce4-terminal not running (press F12 / run: termdrop toggle)\n'
   fi
   echo
 
@@ -611,7 +621,7 @@ cmd_doctor() {
   echo
 
   echo "-- config"
-  if [[ -f "$STATE" ]]; then printf '  [OK]   state file exists\n'; ((++ok)); else printf '  [FAIL] state file missing\n'; ((++fail)); fi
+  if [[ -f "$STATE" ]]; then printf '  [OK]   state file exists\n'; ((++ok)); else printf '  [INFO] state file missing (created on first use)\n'; fi
   if [[ -w "$CONF_DIR" ]]; then printf '  [OK]   config dir writable\n'; ((++ok)); else printf '  [FAIL] config dir not writable\n'; ((++fail)); fi
   echo
 
@@ -684,7 +694,7 @@ remove_keys() {
       echo "removed $k"
     fi
   done < <(xfconf-query -c xfce4-keyboard-shortcuts -lv 2>/dev/null |
-           awk '$2 ~ /termdrop/ { print $1 }')
+           awk '$2 ~ /(^|\/)termdrop([[:space:]]|$)/ { print $1 }')
   if (( found )); then return 0; fi
   # fallback: scan unavailable (no xfconf) - use the current KEYS list
   for e in "${KEYS[@]}"; do

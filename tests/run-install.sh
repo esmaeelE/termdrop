@@ -77,6 +77,9 @@ echo "-- argument handling"
 out=$("$ROOT/install.sh" --bogus 2>&1); rc=$?
 assert_eq "unknown option exits 1" "$rc" 1
 assert_contains "unknown option message" "Unknown option: --bogus" "$out"
+out=$("$ROOT/install.sh" --help 2>&1); rc=$?
+assert_eq "--help exits 0" "$rc" 0
+assert_contains "--help shows usage" "Usage: ./install.sh" "$out"
 
 # --- plain install ---------------------------------------------------
 echo "-- plain install"
@@ -110,6 +113,12 @@ assert_eq "exit 0" "$rc" 0
 assert_rc0 "binary still installed" test -x "$BIN/termdrop"
 assert_rc0 "no shortcuts written" test ! -s "$SETLOG"
 assert_contains "autostart still created" "Autostart entry created" "$out"
+
+echo "-- --no-deps"
+fresh
+out=$("$ROOT/install.sh" --no-deps --no-keys --no-autostart 2>&1); rc=$?
+assert_eq "--no-deps accepted" "$rc" 0
+assert_rc0 "binary installed with --no-deps" test -x "$BIN/termdrop"
 
 echo "-- --no-autostart"
 fresh
@@ -156,7 +165,7 @@ assert_eq "exit 0" "$rc" 0
 assert_grep "tmux marker opened" "# >>> termdrop >>>" "$TMUXCONF"
 assert_grep "tmux marker closed" "# <<< termdrop <<<" "$TMUXCONF"
 assert_count "block appended once" 1 "# >>> termdrop >>>" "$TMUXCONF"
-assert_contains "custom-command hint" "tmux new-session -A -s guake" "$out"
+assert_contains "custom-command hint" "tmux new-session -A -s termdrop" "$out"
 : > "$SETLOG"
 out=$("$ROOT/install.sh" --tmux 2>&1); rc=$?
 assert_eq "second --tmux exit 0" "$rc" 0
@@ -211,6 +220,17 @@ assert_grep "systemctl stop called" "user stop termdrop.service" "$SYSLOG"
 assert_not_grep "tmux block removed" "# >>> termdrop >>>" "$TMUXCONF"
 assert_rc0 "tmux.conf itself kept" test -f "$TMUXCONF"
 assert_rc0 "package manager never touched" test ! -e "$SUDOLOG"
+
+echo "-- uninstall --keep-config"
+fresh
+"$ROOT/install.sh" --no-keys --no-autostart >/dev/null 2>&1
+mkdir -p "$CONF"; printf 'STEP=10\n' > "$CONF/config"
+out=$("$ROOT/uninstall.sh" --keep-config 2>&1); rc=$?
+assert_eq "exit 0" "$rc" 0
+assert_rc0 "binary removed" test ! -e "$BIN/termdrop"
+assert_rc0 "config preserved" test -f "$CONF/config"
+assert_rc0 "lock removed" test ! -e "$CONF/lock"
+assert_contains "kept config message" "Kept config in $CONF" "$out"
 
 echo "-- uninstall with nothing installed"
 out=$("$ROOT/uninstall.sh" 2>&1); rc=$?

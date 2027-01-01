@@ -1,0 +1,42 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="512" height="512" viewBox="0 0 512 512" role="img" aria-label="termdrop logo">
+  <defs>
+    <linearGradient id="bg" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0%" stop-color="#1f2937"/>
+      <stop offset="100%" stop-color="#111827"/>
+    </linearGradient>
+    <linearGradient id="accent" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0%" stop-color="#34d399"/>
+      <stop offset="100%" stop-color="#10b981"/>
+    </linearGradient>
+    <filter id="shadow" x="-10%" y="-10%" width="130%" height="140%">
+      <feDropShadow dx="0" dy="10" stdDeviation="10" flood-color="#000" flood-opacity="0.28"/>
+    </filter>
+  </defs>
+
+  <!-- background -->
+  <rect x="32" y="32" width="448" height="448" rx="112" fill="url(#bg)"/>
+  <rect x="52" y="52" width="408" height="408" rx="96" fill="none" stroke="#374151" stroke-width="2"/>
+
+  <!-- drop indicator -->
+  <path d="M196 118 L256 168 L316 118" fill="none" stroke="url(#accent)" stroke-width="18" stroke-linecap="round" stroke-linejoin="round"/>
+  <path d="M256 84 L256 156" fill="none" stroke="url(#accent)" stroke-width="14" stroke-linecap="round" opacity="0.55"/>
+
+  <!-- terminal window -->
+  <g filter="url(#shadow)">
+    <rect x="112" y="176" width="288" height="210" rx="24" fill="#0b1220" stroke="#4b5563" stroke-width="3"/>
+    <!-- title bar -->
+    <path d="M112 200 Q112 176 136 176 L376 176 Q400 176 400 200 L400 224 L112 224 Z" fill="#1f2937"/>
+    <circle cx="146" cy="200" r="8" fill="#ef4444"/>
+    <circle cx="172" cy="200" r="8" fill="#f59e0b"/>
+    <circle cx="198" cy="200" r="8" fill="#22c55e"/>
+    <!-- prompt -->
+    <path d="M160 286 L196 314 L160 342" fill="none" stroke="#34d399" stroke-width="12" stroke-linecap="round" stroke-linejoin="round"/>
+    <line x1="218" y1="342" x2="286" y2="342" stroke="#a7f3d0" stroke-width="12" stroke-linecap="round"/>
+    <!-- subtle scan lines -->
+    <line x1="160" y1="262" x2="320" y2="262" stroke="#334155" stroke-width="4" stroke-linecap="round" opacity="0.7"/>
+    <line x1="300" y1="314" x2="344" y2="314" stroke="#334155" stroke-width="4" stroke-linecap="round" opacity="0.7"/>
+  </g>
+
+  <!-- wordmark -->
+  <text x="256" y="438" text-anchor="middle" font-family="DejaVu Sans, Ubuntu, Arial, sans-serif" font-size="44" font-weight="700" fill="#e5e7eb">term<tspan fill="#34d399">drop</tspan></text>
+</svg>

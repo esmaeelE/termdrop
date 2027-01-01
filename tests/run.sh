@@ -138,6 +138,38 @@ else
   echo "  skip screenrecord tests (setsid not installed)"
 fi
 
+# --- geometry / modes ----------------------------------------------
+echo "-- geometry / modes"
+: > "$SETLOG"
+assert_rc0 "edge top" "$TD" edge top
+assert_grep "edge top sets 0" '^/dropdown-position-vertical=0$' "$SETLOG"
+assert_rc0 "edge bottom" "$TD" edge bottom
+assert_grep "edge bottom sets 100" '^/dropdown-position-vertical=100$' "$SETLOG"
+assert_rc0 "align left" "$TD" align left
+assert_grep "align left sets 0" '^/dropdown-position=0$' "$SETLOG"
+assert_rc0 "align center" "$TD" align center
+assert_grep "align center sets 50" '^/dropdown-position=50$' "$SETLOG"
+
+: > "$SETLOG"; rm -f "$STATEF"
+assert_rc0 "fullscreen enter" "$TD" fullscreen
+assert_grep "fullscreen sets height 100" '^/dropdown-height=100$' "$SETLOG"
+assert_grep "fullscreen sets width 100" '^/dropdown-width=100$' "$SETLOG"
+assert_grep "fullscreen saves restore height" '^RESTORE_H=50$' "$STATEF"
+assert_rc0 "fullscreen leave restores" "$TD" fullscreen
+assert_grep "fullscreen restores height" '^/dropdown-height=50$' "$SETLOG"
+assert_grep "fullscreen clears restore" '^RESTORE_H=$' "$STATEF"
+
+: > "$SETLOG"; printf 'OPACITY=55\nRESTORE_H=50\nRESTORE_W=100\nRESTORE_ANIM=200\n' > "$STATEF"
+assert_rc0 "height up clears fullscreen restore" "$TD" height up
+assert_grep "height changed" '^/dropdown-height=55$' "$SETLOG"
+assert_grep "restore cleared by height" '^RESTORE_H=$' "$STATEF"
+
+: > "$SETLOG"
+assert_rc0 "reset" "$TD" reset
+assert_grep "reset height default" '^/dropdown-height=50$' "$SETLOG"
+assert_grep "reset width default" '^/dropdown-width=100$' "$SETLOG"
+assert_grep "reset align center" '^/dropdown-position=50$' "$SETLOG"
+
 # --- doctor / reload / diagnose ------------------------------------
 echo "-- diagnostics"
 "$TD" doctor > "$WORK/doctor.out" 2>&1
@@ -145,6 +177,11 @@ assert_eq "doctor exit 0" "$?" 0
 assert_grep "doctor: shortcuts bound" '12/12 bound' "$WORK/doctor.out"
 assert_not_grep "doctor: wmctrl never FAILs" '\[FAIL\] wmctrl' "$WORK/doctor.out"
 assert_not_grep "doctor: ffmpeg never FAILs" '\[FAIL\] ffmpeg' "$WORK/doctor.out"
+
+STUB_NO_WIN=1 "$TD" doctor > "$WORK/doctor-idle.out" 2>&1
+assert_eq "doctor idle exit 0" "$?" 0
+assert_grep "doctor idle: reports not running" '\[INFO\] xfce4-terminal not running' "$WORK/doctor-idle.out"
+assert_not_grep "doctor idle: no FAIL for not running" '\[FAIL\].*not running' "$WORK/doctor-idle.out"
 
 printf 'STEP=25\n' > "$CONF"
 out=$("$TD" reload 2>&1)

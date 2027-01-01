@@ -4,6 +4,16 @@
 set -euo pipefail
 
 BIN="$HOME/.local/bin"
+KEEP_CONFIG=0
+for a in "$@"; do
+  case $a in
+    --keep-config) KEEP_CONFIG=1 ;;
+    -h|--help)
+      echo "Usage: ./uninstall.sh [--keep-config]"
+      exit 0 ;;
+    *) echo "Unknown option: $a"; exit 1 ;;
+  esac
+done
 
 # remove keyboard shortcuts first (needs the script)
 if [ -x "$BIN/termdrop" ]; then
@@ -30,7 +40,13 @@ rm -f "$HOME/.local/share/man/man1/termdrop.1"
 rm -f "$BIN/termdrop"
 
 # remove config dir (state, log, lock, config)
-rm -rf "${XDG_CONFIG_HOME:-$HOME/.config}/termdrop"
+CONF_DIR="${XDG_CONFIG_HOME:-$HOME/.config}/termdrop"
+if (( KEEP_CONFIG )); then
+  rm -f "$CONF_DIR/lock" "$CONF_DIR/recorder.pid"
+  echo "Kept config in $CONF_DIR"
+else
+  rm -rf "$CONF_DIR"
+fi
 
 # remove tmux block (both current and previous marker)
 if [ -f "$HOME/.tmux.conf" ]; then

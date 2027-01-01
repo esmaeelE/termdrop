@@ -1,10 +1,10 @@
 #!/bin/bash
-# Installer for termdrop. Usage: ./install.sh [--tmux] [--no-keys] [--no-autostart] [--systemd] [--no-systemd]
+# Installer for termdrop. Usage: ./install.sh [--tmux] [--no-keys] [--no-autostart] [--systemd] [--no-systemd] [--no-deps]
 set -euo pipefail
 
 DIR=$(dirname "$(readlink -f "$0")")
 BIN="$HOME/.local/bin"
-WANT_TMUX=0; KEYS=1; AUTO=1; USE_SYSTEMD=0
+WANT_TMUX=0; KEYS=1; AUTO=1; USE_SYSTEMD=0; INSTALL_DEPS=1
 for a in "$@"; do
   case $a in
     --tmux) WANT_TMUX=1 ;;
@@ -12,6 +12,10 @@ for a in "$@"; do
     --no-autostart) AUTO=0 ;;
     --systemd) USE_SYSTEMD=1 ;;
     --no-systemd) USE_SYSTEMD=0 ;;
+    --no-deps) INSTALL_DEPS=0 ;;
+    -h|--help)
+      echo "Usage: ./install.sh [--tmux] [--no-keys] [--no-autostart] [--systemd] [--no-systemd] [--no-deps]"
+      exit 0 ;;
     *) echo "Unknown option: $a"; exit 1 ;;
   esac
 done
@@ -22,17 +26,69 @@ fi
 
 # dependencies
 #   wmctrl is optional: only the `ontop` command needs it
-need=()
-for pair in xdotool:xdotool xprop:x11-utils xwininfo:x11-utils \
-            xrandr:x11-xserver-utils xfconf-query:xfconf; do
-  cmd=${pair%%:*}; pkg=${pair#*:}
-  command -v "$cmd" >/dev/null || need+=("$pkg")
+missing_cmds=()
+for cmd in xdotool xprop xwininfo xrandr xfconf-query; do
+  command -v "$cmd" >/dev/null || missing_cmds+=("$cmd")
 done
-(( WANT_TMUX )) && ! command -v tmux >/dev/null && need+=(tmux)
-if (( ${#need[@]} )); then
-  mapfile -t need < <(printf '%s\n' "${need[@]}" | sort -u)
-  echo "Installing: ${need[*]}"
-  sudo apt-get install -y "${need[@]}" || { echo "apt install failed"; exit 1; }
+(( WANT_TMUX )) && ! command -v tmux >/dev/null && missing_cmds+=(tmux)
+
+install_deps() {
+  local mgr="$1"; shift
+  local pkgs=()
+  local c
+  for c in "$@"; do
+    case "$mgr/$c" in
+      apt/xdotool) pkgs+=(xdotool) ;;
+      apt/xprop|apt/xwininfo) pkgs+=(x11-utils) ;;
+      apt/xrandr) pkgs+=(x11-xserver-utils) ;;
+      apt/xfconf-query) pkgs+=(xfconf) ;;
+      apt/tmux) pkgs+=(tmux) ;;
+      dnf/xdotool) pkgs+=(xdotool) ;;
+      dnf/xprop|dnf/xwininfo) pkgs+=(xorg-x11-utils) ;;
+      dnf/xrandr) pkgs+=(xrandr) ;;
+      dnf/xfconf-query) pkgs+=(xfconf) ;;
+      dnf/tmux) pkgs+=(tmux) ;;
+      pacman/xdotool) pkgs+=(xdotool) ;;
+      pacman/xprop|pacman/xwininfo) pkgs+=(xorg-xprop xorg-xwininfo) ;;
+      pacman/xrandr) pkgs+=(xorg-xrandr) ;;
+      pacman/xfconf-query) pkgs+=(xfconf) ;;
+      pacman/tmux) pkgs+=(tmux) ;;
+      zypper/xdotool) pkgs+=(xdotool) ;;
+      zypper/xprop|zypper/xwininfo) pkgs+=(xprop xwininfo) ;;
+      zypper/xrandr) pkgs+=(xrandr) ;;
+      zypper/xfconf-query) pkgs+=(xfconf) ;;
+      zypper/tmux) pkgs+=(tmux) ;;
+      *) pkgs+=("$c") ;;
+    esac
+  done
+  mapfile -t pkgs < <(printf '%s\n' "${pkgs[@]}" | awk 'NF && !seen[$0]++')
+  echo "Installing: ${pkgs[*]}"
+  case "$mgr" in
+    apt) sudo apt-get install -y "${pkgs[@]}" ;;
+    dnf) sudo dnf install -y "${pkgs[@]}" ;;
+    pacman) sudo pacman -S --needed --noconfirm "${pkgs[@]}" ;;
+    zypper) sudo zypper --non-interactive install "${pkgs[@]}" ;;
+    *) return 1 ;;
+  esac
+}
+
+if (( ${#missing_cmds[@]} )); then
+  if (( ! INSTALL_DEPS )); then
+    echo "Missing dependencies (skipped by --no-deps): ${missing_cmds[*]}" >&2
+  else
+    mgr=""
+    if command -v apt-get >/dev/null 2>&1; then mgr=apt
+    elif command -v dnf >/dev/null 2>&1; then mgr=dnf
+    elif command -v pacman >/dev/null 2>&1; then mgr=pacman
+    elif command -v zypper >/dev/null 2>&1; then mgr=zypper
+    fi
+    if [ -z "$mgr" ]; then
+      echo "Missing dependencies: ${missing_cmds[*]}" >&2
+      echo "No supported package manager found (apt/dnf/pacman/zypper). Install them manually or rerun with --no-deps." >&2
+      exit 1
+    fi
+    install_deps "$mgr" "${missing_cmds[@]}" || { echo "Dependency install failed"; exit 1; }
+  fi
 fi
 
 # migrate config from the previous name (term-guake)
@@ -101,7 +157,7 @@ if (( WANT_TMUX )); then
     fi
   fi
   echo "To start tmux automatically in the drop-down: Terminal > Preferences > General >"
-  echo "  'Run a custom command instead of my shell' = tmux new-session -A -s guake"
+  echo "  'Run a custom command instead of my shell' = tmux new-session -A -s termdrop"
 fi
 
 # bash completion
